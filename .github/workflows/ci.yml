@@ -39,5 +39,10 @@ jobs:
       # --no-sync: do not let `uv run` re-sync without the cpu extra.
       # 'slow' marker is defined in pyproject.toml; FA3/Hopper tests
       # skip themselves via skipif when flash-attention-3 is absent.
+      # No [build-system] in pyproject.toml, so `uv sync` does not
+      # install the project itself; PYTHONPATH=. puts the repo-root
+      # `nanochat/` package on the path for test collection.
       - name: Run tests
+        env:
+          PYTHONPATH: .
         run: uv run --no-sync pytest -m "not slow"
