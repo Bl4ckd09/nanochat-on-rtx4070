@@ -31,10 +31,16 @@ for directory in ("nanochat", "scripts", "tasks"):
 
 def link_cache():
     base_dir.mkdir(parents=True, exist_ok=True)
-    for directory in ("base_checkpoints", "tokenizer"):
+    sources = {
+        "base_checkpoints": Path("/cache/nanochat/base_checkpoints"),
+        # Rebuilt the original d24 tokenizer from the first 500M characters of the shuffled data. The later cache retrain does not match the model.
+        "tokenizer": Path("/out/tok/l_500M"),
+    }
+    for directory, source in sources.items():
         link = base_dir / directory
-        source = Path("/cache/nanochat") / directory
         if not link.is_symlink() or link.readlink() != source:
+            if directory == "tokenizer" and link.is_symlink():
+                link.unlink()
             link.symlink_to(source, target_is_directory=True)
 
 
