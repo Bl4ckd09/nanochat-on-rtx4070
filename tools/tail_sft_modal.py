@@ -62,7 +62,7 @@ def check_remote():
     run_eval("base", base_tag, base_step, 50, 42, f"/out/base-eval-{uuid4().hex[:8]}.json")
 
 
-@app.function(image=image, gpu="L4", volumes=volumes, timeout=7200)
+@app.function(image=image, gpu="L4", volumes=volumes, timeout=9600)
 def pilot_remote(fraction: float, seed: int, steps: int, eval_problems: int):
     link_cache()
     tag = f"tail-f{fraction:g}-seed{seed}-steps{steps}-{uuid4().hex[:8]}"
@@ -91,3 +91,11 @@ def pilot(fraction: float, steps: int, seed: int = 42, eval_problems: int = 50):
     if not 0 <= fraction < 1 or steps < 1 or eval_problems < 1:
         raise ValueError("Require fraction in [0, 1) and positive steps and eval-problems")
     pilot_remote.remote(fraction, seed, steps, eval_problems)
+
+
+@app.local_entrypoint()
+def compare(steps: int = 934, eval_problems: int = 1319):
+    for fraction in (0.0, 0.25):
+        for seed in (42, 43, 44):
+            call = pilot_remote.spawn(fraction, seed, steps, eval_problems)
+            print(f"fraction={fraction:g} seed={seed} object_id={call.object_id}", flush=True)
