@@ -12,17 +12,23 @@ torchrun --standalone --nproc_per_node=8 -m scripts.chat_sft -- --device-batch-s
 import argparse
 import copy
 import gc
+import json
+import math
 import os
 os.environ["PYTORCH_ALLOC_CONF"] = "expandable_segments:True"
 import time
 import wandb
 import torch
+from collections import Counter
+from itertools import count
 from contextlib import nullcontext
+from random import Random
 from nanochat.common import compute_init, compute_cleanup, print0, DummyWandb, get_base_dir, autodetect_device_type
 from nanochat.tokenizer import get_token_bytes
 from nanochat.checkpoint_manager import save_checkpoint
 from nanochat.loss_eval import evaluate_bpb
 from nanochat.checkpoint_manager import load_model
+from nanochat.tail_filter import per_example_loss, tail_filtered_loss
 from nanochat.lora import apply_lora_to_model, count_lora_params, count_total_params, get_lora_state_dict, merge_lora_weights
 import torch.distributed as dist
 
@@ -55,6 +61,8 @@ parser.add_argument("--num-iterations", type=int, default=-1, help="number of op
 parser.add_argument("--max-seq-len", type=int, default=2048, help="max context length")
 parser.add_argument("--device-batch-size", type=int, default=32, help="per-device batch size")
 parser.add_argument("--total-batch-size", type=int, default=524288, help="total batch size in tokens")
+parser.add_argument("--no-pack", action="store_true", help="train on one conversation per row")
+parser.add_argument("--tail-filter", type=float, default=0.0, help="fraction in [0, 1) to drop by loss margin per micro-batch")
 # Optimization
 parser.add_argument("--embedding-lr", type=float, default=0.3, help="learning rate for embedding parameters (Adam)")
 parser.add_argument("--unembedding-lr", type=float, default=0.004, help="learning rate for unembedding parameters (Adam)")
@@ -86,15 +94,21 @@ parser.add_argument("--no-save-optimizer", action="store_true", help="Skip savin
 # Gradient clipping
 parser.add_argument("--max-grad-norm", type=float, default=0.0, help="Max gradient norm for clipping (0 = disable)")
 parser.add_argument("--gradient-checkpoint", action="store_true", help="Enable gradient checkpointing (recompute activations in backward to save VRAM)")
-parser.add_argument("--dataset-preset", type=str, default="default", choices=["default", "general_chat_reasoning", "reasoning_focus_v1", "reasoning_focus_v2", "reasoning_focus_v3", "reasoning_focus_v4", "reasoning_curated_v1", "reasoning_manual_v1", "reasoning_manual_v2", "teacher_reasoning_v1b", "teacher_reasoning_v2", "teacher_reasoning_v3", "teacher_distilled_v1", "teacher_distilled_v2", "curriculum_boost_v1", "curriculum_boost_v2"], help="training dataset mixture preset")
+parser.add_argument("--dataset-preset", type=str, default="default", choices=["default", "general_chat_reasoning", "reasoning_focus_v1", "reasoning_focus_v2", "reasoning_focus_v3", "reasoning_focus_v4", "reasoning_curated_v1", "reasoning_manual_v1", "reasoning_manual_v2", "teacher_reasoning_v1b", "teacher_reasoning_v2", "teacher_reasoning_v3", "teacher_distilled_v1", "teacher_distilled_v2", "curriculum_boost_v1", "curriculum_boost_v2", "gsm8k"], help="training dataset mixture preset")
 parser.add_argument("--manual-reasoning-jsonl", type=str, default=os.environ.get("MANUAL_REASONING_JSONL", ""), help="path to a curated or teacher-generated reasoning/chat JSONL file used by custom reasoning presets")
 args = parser.parse_args()
+if not 0 <= args.tail_filter < 1:
+    parser.error("--tail-filter must be in [0, 1)")
+if args.tail_filter > 0 and (not args.no_pack or args.lora):
+    parser.error("--tail-filter > 0 requires --no-pack and does not support LoRA")
 assert args.keep_best_k >= 1, f"--keep-best-k must be >= 1, got {args.keep_best_k}"
 user_config = vars(args).copy()
 # -----------------------------------------------------------------------------
 
 # Compute init
 device_type = autodetect_device_type() if args.device_type == "" else args.device_type
+if args.tail_filter > 0 and (device_type != "cuda" or int(os.environ.get("WORLD_SIZE", "1")) != 1):
+    parser.error("--tail-filter > 0 requires single-GPU CUDA training")
 ddp, ddp_rank, ddp_local_rank, ddp_world_size, device = compute_init(device_type, seed=args.seed, deterministic=args.deterministic)
 master_process = ddp_rank == 0
 ptdtype = torch.float32 if args.dtype == 'float32' else torch.bfloat16
@@ -122,6 +136,8 @@ def build_bnb_optimizer(param_groups, paged=False):
     return factory(param_groups)
 
 def build_train_dataset(base_dir, preset):
+    if preset == "gsm8k":
+        return TaskMixture([GSM8K(subset="main", split="train")])
     identity_conversations_filepath = os.path.join(base_dir, "identity_conversations.jsonl")
     if args.manual_reasoning_jsonl:
         manual_reasoning_jsonl = args.manual_reasoning_jsonl
@@ -370,7 +386,8 @@ grad_accum_steps = args.total_batch_size // world_tokens_per_fwdbwd
 print0(f"Tokens / micro-batch / rank: {args.device_batch_size} x {args.max_seq_len} = {tokens_per_fwdbwd:,}")
 print0(f"Tokens / micro-batch: {world_tokens_per_fwdbwd:,}")
 print0(f"Total batch size {args.total_batch_size:,} => gradient accumulation steps: {grad_accum_steps}")
-token_bytes = get_token_bytes(device=device)
+eval_enabled = not args.no_pack or args.eval_every != -1
+token_bytes = get_token_bytes(device=device) if eval_enabled else None
 
 # Initialize the Optimizer
 if args.lora:
@@ -412,10 +429,11 @@ else:
 # SFT data mixture and DataLoader
 base_dir = get_base_dir()
 train_dataset = build_train_dataset(base_dir, args.dataset_preset)
-val_dataset = build_val_dataset()
+val_dataset = build_val_dataset() if eval_enabled else None
 print0(f"Using dataset preset: {args.dataset_preset}")
 print0(f"Train dataset conversations: {len(train_dataset):,}")
-print0(f"Val dataset conversations: {len(val_dataset):,}")
+if eval_enabled:
+    print0(f"Val dataset conversations: {len(val_dataset):,}")
 # DataLoader is defined here, it emits inputs, targets : 2D tensors of shape (device_batch_size, max_seq_len)
 # A big problem is that we don't know the final num_iterations in advance. So we create
 # these two global variables and update them from within the data generator.
@@ -522,7 +540,57 @@ def sft_data_generator_bos_bestfit(split, buffer_size=100):
 
         yield inputs, targets
 
-train_loader = sft_data_generator_bos_bestfit("train")
+def unpacked_batch(indices):
+    row_capacity = args.max_seq_len + 1
+    bos = tokenizer.get_bos_token_id()
+    rows, masks = [], []
+    for i in indices:
+        ids, mask = tokenizer.render_conversation(train_dataset[i], max_tokens=row_capacity)
+        padding = row_capacity - len(ids)
+        rows.append(ids + [bos] * padding)
+        masks.append(mask + [0] * padding)
+    ids = torch.tensor(rows, dtype=torch.long, device=device)
+    mask = torch.tensor(masks, dtype=torch.bool, device=device)
+    return ids[:, :-1].to(torch.int32), ids[:, 1:].masked_fill(~mask[:, 1:], -1)
+
+
+def unpacked_train_batches(sampler):
+    global current_epoch
+    for epoch in count(1):
+        sampler.set_epoch(epoch - 1)
+        order = list(sampler)
+        for start in range(0, len(order), args.device_batch_size):
+            current_epoch = epoch
+            indices = order[start:start + args.device_batch_size]
+            x, y = unpacked_batch(indices)
+            yield x, y, torch.tensor(indices, device=device)
+
+
+if args.no_pack:
+    sampler = torch.utils.data.DistributedSampler(
+        train_dataset, num_replicas=ddp_world_size, rank=ddp_rank, seed=Random(args.seed).getrandbits(32),
+    )
+    epoch_batches = math.ceil(len(sampler) / args.device_batch_size)
+    step_limit = args.num_iterations if args.num_iterations >= 0 else math.ceil(epoch_batches / grad_accum_steps)
+    train_loader = unpacked_train_batches(sampler)
+    l0 = torch.zeros(len(train_dataset), device=device)
+    drops = torch.zeros_like(l0, dtype=torch.long)
+    rank_indices = range(ddp_rank, len(train_dataset), ddp_world_size)
+    model.eval()
+    with torch.no_grad(), autocast_ctx:
+        for start in range(0, len(rank_indices), args.device_batch_size):
+            indices = rank_indices[start:start + args.device_batch_size]
+            x, y = unpacked_batch(indices)
+            l0[indices.start:indices.stop:indices.step] = per_example_loss(model(x, y, loss_reduction="none"), y)
+    if ddp:
+        dist.all_reduce(l0)
+    model.train()
+    mean_l0 = l0.mean().item()
+    print0(f"Mean L0: {mean_l0:.6f}")
+    final_train_loss = None
+    last_step = step_limit == 0
+else:
+    train_loader = sft_data_generator_bos_bestfit("train")
 build_val_loader = lambda: sft_data_generator_bos_bestfit("val")
 progress = 0 # will go from 0 to 1 over the course of the epoch
 
@@ -552,7 +620,9 @@ def get_muon_momentum(it):
 
 # -----------------------------------------------------------------------------
 # Training loop
-x, y = next(train_loader) # prefetch the very first batch of data
+if not args.no_pack:
+    x, y = next(train_loader) # prefetch the very first packed batch
+val_bpb = None
 min_val_bpb = float("inf")
 smooth_train_loss = 0 # EMA of training loss
 ema_beta = 0.9 # EMA decay factor
@@ -568,7 +638,7 @@ while True:
         last_step = bool(last_step_tensor.item())
 
     # once in a while: evaluate the val bpb (all ranks participate)
-    if last_step or (args.eval_every > 0 and step % args.eval_every == 0):
+    if eval_enabled and (last_step or (args.eval_every > 0 and step % args.eval_every == 0)):
         model.eval()
         val_loader = build_val_loader()
         eval_steps = args.eval_tokens // (args.device_batch_size * args.max_seq_len * ddp_world_size)
@@ -674,6 +744,19 @@ while True:
                 "user_config": user_config, # inputs to the training script
             }
         )
+        if args.no_pack:
+            drop_counts = drops.tolist()
+            histogram = dict(sorted(Counter(drop_counts).items()))
+            with open(os.path.join(checkpoint_dir, "tail_stats.json"), "w", encoding="utf-8") as f:
+                json.dump({
+                    "filter_fraction": args.tail_filter,
+                    "seed": args.seed,
+                    "steps": step,
+                    "mean_l0": mean_l0,
+                    "final_mean_train_loss": final_train_loss,
+                    "drop_counts": drop_counts,
+                    "drop_histogram": histogram,
+                }, f, indent=2)
 
     if last_step:
         break
@@ -684,7 +767,34 @@ while True:
     synchronize()
     t0 = time.time()
     did_backward = False
-    for micro_step in range(grad_accum_steps):
+    micro_batches = grad_accum_steps
+    log_tail = args.no_pack and (step + 1) % 10 == 0
+    if args.no_pack:
+        if args.num_iterations < 0:
+            micro_batches = min(micro_batches, epoch_batches - step * grad_accum_steps)
+        loss_totals = torch.zeros(2, device=device)
+        if log_tail:
+            tail_totals = torch.zeros(4, device=device)
+    for micro_step in range(micro_batches):
+        if args.no_pack:
+            x, y, indices = next(train_loader)
+            baseline = l0[indices]
+            with autocast_ctx:
+                # Block checkpointing does not recompute the CE chunks. Their logits can grow peak memory.
+                token_losses = model(x, y, loss_reduction="none")
+                loss, keep = tail_filtered_loss(token_losses, y, baseline, args.tail_filter)
+            if args.tail_filter:
+                drops.index_add_(0, indices, (~keep).long())
+            tokens = ((y != -1) & keep[:, None]).sum()
+            loss_totals += torch.stack((loss.detach() * tokens, tokens))
+            if log_tail:
+                margins = per_example_loss(token_losses.detach(), y) - baseline
+                tail_totals += torch.stack((
+                    keep.sum(), (~keep).sum(),
+                    margins.masked_fill(~keep, 0).sum(), margins.masked_fill(keep, 0).sum(),
+                ))
+            (loss / micro_batches).backward()
+            continue
         if (y != -1).sum() == 0:
             x, y = next(train_loader)
             if args.num_iterations <= 0:  # epoch mode only
@@ -705,10 +815,21 @@ while True:
         if args.num_iterations <= 0:  # epoch mode only
             progress = max(progress, approx_progress) # only increase progress monotonically
     # For step-based mode, calculate progress based on actual optimizer steps
-    if args.num_iterations > 0:
+    if args.no_pack:
+        if ddp:
+            dist.all_reduce(loss_totals)
+            if log_tail:
+                dist.all_reduce(tail_totals)
+        loss_sum, token_count = loss_totals.tolist()
+        final_train_loss = loss_sum / max(token_count, 1)
+        train_loss = final_train_loss
+        did_backward = token_count > 0
+        progress = (step + 1) / step_limit
+    elif args.num_iterations > 0:
         progress = min(1.0, (step + 1) / args.num_iterations)  # +1 to avoid LR=0 on step 0
     # step the optimizer
-    lrm = get_lr_multiplier(progress, args.warmup_ratio, args.warmdown_ratio)
+    lr_progress = (step + 0.5) / step_limit if args.no_pack else progress
+    lrm = get_lr_multiplier(lr_progress, args.warmup_ratio, args.warmdown_ratio)
     muon_momentum = get_muon_momentum(step)
     for group in optimizer.param_groups:
         group["lr"] = group["initial_lr"] * lrm
@@ -731,11 +852,14 @@ while True:
     step += 1
 
     # Step-based stopping condition (after step increment so we complete num_iterations steps)
-    if args.num_iterations > 0 and step >= args.num_iterations:
+    if args.no_pack:
+        last_step = step >= step_limit
+    elif args.num_iterations > 0 and step >= args.num_iterations:
         last_step = True
 
     # logging
-    smooth_train_loss = ema_beta * smooth_train_loss + (1 - ema_beta) * train_loss.item() # EMA the training loss
+    loss_value = train_loss if args.no_pack else train_loss.item()
+    smooth_train_loss = ema_beta * smooth_train_loss + (1 - ema_beta) * loss_value # EMA the training loss
     debiased_smooth_loss = smooth_train_loss / (1 - ema_beta**(step + 1)) # debias the EMA
     pct_done = 100 * progress
     tok_per_sec = int(args.total_batch_size / dt)
@@ -745,6 +869,11 @@ while True:
     if step > 10:
         total_training_time += dt # only count the time after the first 10 steps
     print0(f"step {step:05d} ({pct_done:.2f}%) | loss: {debiased_smooth_loss:.6f} | lrm: {lrm:.2f} | dt: {dt * 1000:.2f}ms | tok/sec: {tok_per_sec:,} | mfu: {mfu:.2f} | epoch: {current_epoch} | total time: {total_training_time/60:.2f}m")
+    if log_tail:
+        kept, dropped, kept_sum, dropped_sum = tail_totals.tolist()
+        kept_margin = f"{kept_sum / kept:.6f}"
+        dropped_margin = f"{dropped_sum / dropped:.6f}" if dropped else "n/a"
+        print0(f"TailSFT step {step:05d} | kept fraction: {kept / (kept + dropped):.4f} | kept mean margin: {kept_margin} | dropped mean margin: {dropped_margin}")
     if step % 10 == 0:
         wandb_run.log({
             "step": step,
@@ -761,7 +890,8 @@ while True:
 # print a few more stats
 print0(f"Peak memory usage: {get_max_memory() / 1024 / 1024:.2f}MiB")
 print0(f"Total training time: {total_training_time/60:.2f}m")
-print0(f"Minimum validation bpb: {min_val_bpb:.4f}")
+if eval_enabled:
+    print0(f"Minimum validation bpb: {min_val_bpb:.4f}")
 
 # Log to report
 if not args.dry_run:
@@ -773,7 +903,7 @@ if not args.dry_run:
             "DDP world size": ddp_world_size,
         },
         { # stats about training outcomes
-            "Minimum validation bpb": min_val_bpb,
+            "Minimum validation bpb": min_val_bpb if eval_enabled else None,
         }
     ])
 
