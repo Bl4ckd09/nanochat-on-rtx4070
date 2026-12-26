@@ -76,6 +76,22 @@ Both arms dropped 25% of examples overall. No example was dropped three or more 
 
 The random runs used a different Modal workspace from the first six, on the same GPU type (L4). The base model gave identical losses in both workspaces on a 50-problem check.
 
+## Which examples the filter dropped
+
+Mostly the ones with short answers. The table splits the training set into five equal groups by answer length and averages the drop rate over the three seeds.
+
+| Answer length | Average characters | Dropped by the filter |
+|---|---|---|
+| Shortest fifth | 120 | 67.6% |
+| Second | 184 | 35.8% |
+| Third | 243 | 16.2% |
+| Fourth | 320 | 4.4% |
+| Longest fifth | 491 | 0.8% |
+
+Short answers start with a higher loss per token, so they have more room to improve. The 1,129 examples dropped at least three times in every seed started at a mean loss of 4.43, against 3.11 for the 3,846 that no seed ever dropped.
+
+The filter removed only 14.6% of the answer text, while random dropping removed 25%. So the amount of text removed does not explain why the filter did worse than random.
+
 ## Fixed random control: rule set before the runs
 
 This arm separates the two explanations the random control left open. Each training example gets one random score at the start, and every micro-batch of 16 drops the 4 lowest scores. So the same examples keep being dropped, as with the filter, but the choice is random. A simulation of four epochs gives a similar pattern to the filter: 64% of examples never dropped against 60%, and 15% dropped all four times against 11%. Seeds, steps and test stay the same.
