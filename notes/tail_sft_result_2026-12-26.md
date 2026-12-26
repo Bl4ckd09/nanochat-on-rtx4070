@@ -102,6 +102,23 @@ This section was written before the runs started.
 - If fixed random loses to fresh random (interval below zero, all three seeds down), dropping the same examples again and again did some of the harm.
 - Both can be true. If neither holds, this arm does not settle the question.
 
+## Fixed random control: result
+
+Fixed random dropping beat the filter by 2.7 points of pass@16. By the rule above, which examples the filter dropped did some of the harm, even with similar repetition.
+
+| Comparison, pass@16 | Difference (95% interval) | Seeds 42, 43, 44 | Rule |
+|---|---|---|---|
+| Fixed random (21.99%) minus filter (19.26%) | +2.73 points (+1.09 to +4.32) | +4.09, +2.58, +1.52 | Met |
+| Fixed random (21.99%) minus fresh random (21.53%) | +0.45 points (-1.14 to +2.02) | +2.73, -0.15, -1.21 | Not met |
+
+The second row gives no sign that dropping the same examples again and again did harm, but the interval is wide enough to hide a loss of about one point.
+
+A t interval over the three seed differences gives -0.5 to +6.0 points for fixed random against the filter. It includes zero, so three seeds alone are a weak basis for the size of that gap.
+
+Against plain SFT, fixed random scored 0.88 points lower (interval -2.45 to +0.68), which is no clear difference.
+
+The runs matched the plan. Each seed dropped 25% of examples, left 64% never dropped, and dropped about 15% all four times. The filter differs in one way that this arm does not copy: it picked nearly the same examples in every seed, while each seed here drew its own.
+
 ## Gentler filters and more seeds: rules set before the runs
 
 This section was written before these runs started, and before the fixed random scores were known.
