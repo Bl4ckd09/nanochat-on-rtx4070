@@ -34,7 +34,7 @@ The intervals resample test problems and do not cover the spread between trainin
 
 The filter kept hitting the same examples. About 59% of the training set was never dropped, and about 11% was dropped in all four epochs. In every seed, the same 1,129 examples (15%) were dropped at least three times out of four. In practice the model trained on a smaller set.
 
-That may explain the loss, because this model is weak at GSM8K and could still have been learning from those examples. This run does not test that explanation. A control that drops a random 25% would.
+That may explain the loss, because this model is weak at GSM8K and could still have been learning from those examples. These six runs do not test that explanation. The random control at the end of this note was run to check it.
 
 ## Limits
 
@@ -45,7 +45,7 @@ That may explain the loss, because this model is weak at GSM8K and could still h
 
 ## Reproduce
 
-`tools/tail_sft_modal.py` runs the six trainings on Modal. `tools/tail_compare.py <folder>` prints the tables from the six score files.
+`tools/tail_sft_modal.py` runs the trainings on Modal. Its `control` entrypoint runs the random arm. `tools/tail_compare.py <folder>` prints the tables from the score files, and `--baseline` and `--treatment` pick the two arms.
 
 ## Random control: rule set before the runs
 
@@ -56,3 +56,22 @@ A third arm drops a random 25% of each micro-batch, with the same seeds, steps a
 - Both can be true. If neither holds, the control does not settle the question.
 
 The random arm picks new rows every time, while the filter kept dropping the same ones. So a win for random would not separate a bad choice of examples from never seeing some of them.
+
+## Random control: result
+
+Random dropping beat the filter by 2.3 points of pass@16, and all three seeds moved the same way. By the rule above, the filter's choice of examples did some of the harm.
+
+| Comparison, pass@16 | Difference (95% interval) | Seeds 42, 43, 44 | Rule |
+|---|---|---|---|
+| Random (21.53%) minus filter (19.26%) | +2.27 points (+0.61 to +3.89) | +1.36, +2.73, +2.73 | Met |
+| Random (21.53%) minus plain (22.87%) | -1.34 points (-2.96 to +0.28) | -2.43, -1.67, +0.08 | Not met |
+
+The second row does not settle whether fewer examples per step also hurt. Random dropping scored lower on average, but the interval includes zero and seed 44 did not fall. On pass@1, which the rule does not use, random scored 1.79% against 2.03% for plain SFT (difference -0.24 points, interval -0.39 to -0.09).
+
+A t interval over the three seed differences gives +0.3 to +4.2 points for random against the filter, and -4.5 to +1.9 points for random against plain.
+
+Mean loss on correct answers was lowest in the random arm, at 0.929 against 0.970 for plain SFT and 0.968 for the filter. That lower loss did not turn into more solved problems.
+
+Both arms dropped 25% of examples overall. No example was dropped three or more times in all three random seeds, against 1,129 for the filter. So the control cannot say whether the filter dropped the wrong examples, or whether dropping the same ones again and again was the problem.
+
+The random runs used a different Modal workspace from the first six, on the same GPU type (L4). The base model gave identical losses in both workspaces on a 50-problem check.
