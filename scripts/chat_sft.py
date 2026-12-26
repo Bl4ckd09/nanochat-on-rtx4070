@@ -62,7 +62,8 @@ parser.add_argument("--max-seq-len", type=int, default=2048, help="max context l
 parser.add_argument("--device-batch-size", type=int, default=32, help="per-device batch size")
 parser.add_argument("--total-batch-size", type=int, default=524288, help="total batch size in tokens")
 parser.add_argument("--no-pack", action="store_true", help="train on one conversation per row")
-parser.add_argument("--tail-filter", type=float, default=0.0, help="fraction in [0, 1) to drop by loss margin per micro-batch")
+parser.add_argument("--tail-filter", type=float, default=0.0, help="fraction in [0, 1) of rows to drop per micro-batch")
+parser.add_argument("--tail-mode", choices=["margin", "random"], default="margin", help="how to select rows to drop")
 # Optimization
 parser.add_argument("--embedding-lr", type=float, default=0.3, help="learning rate for embedding parameters (Adam)")
 parser.add_argument("--unembedding-lr", type=float, default=0.004, help="learning rate for unembedding parameters (Adam)")
@@ -99,10 +100,14 @@ parser.add_argument("--manual-reasoning-jsonl", type=str, default=os.environ.get
 args = parser.parse_args()
 if not 0 <= args.tail_filter < 1:
     parser.error("--tail-filter must be in [0, 1)")
+if args.tail_mode == "random" and args.tail_filter == 0:
+    parser.error("--tail-mode random requires --tail-filter > 0")
 if args.tail_filter > 0 and (not args.no_pack or args.lora):
     parser.error("--tail-filter > 0 requires --no-pack and does not support LoRA")
 assert args.keep_best_k >= 1, f"--keep-best-k must be >= 1, got {args.keep_best_k}"
 user_config = vars(args).copy()
+if args.tail_mode == "margin":
+    user_config.pop("tail_mode")
 # -----------------------------------------------------------------------------
 
 # Compute init
@@ -628,6 +633,7 @@ smooth_train_loss = 0 # EMA of training loss
 ema_beta = 0.9 # EMA decay factor
 total_training_time = 0 # total wall-clock time of training
 step = 0
+tail_generator = torch.Generator(device="cpu").manual_seed(args.seed) if args.tail_mode == "random" else None
 while True:
     flops_so_far = num_flops_per_token * args.total_batch_size * step
 
@@ -750,6 +756,7 @@ while True:
             with open(os.path.join(checkpoint_dir, "tail_stats.json"), "w", encoding="utf-8") as f:
                 json.dump({
                     "filter_fraction": args.tail_filter,
+                    "tail_mode": args.tail_mode,
                     "seed": args.seed,
                     "steps": step,
                     "mean_l0": mean_l0,
@@ -782,7 +789,7 @@ while True:
             with autocast_ctx:
                 # Block checkpointing does not recompute the CE chunks. Their logits can grow peak memory.
                 token_losses = model(x, y, loss_reduction="none")
-                loss, keep = tail_filtered_loss(token_losses, y, baseline, args.tail_filter)
+                loss, keep = tail_filtered_loss(token_losses, y, baseline, args.tail_filter, generator=tail_generator)
             if args.tail_filter:
                 drops.index_add_(0, indices, (~keep).long())
             tokens = ((y != -1) & keep[:, None]).sum()

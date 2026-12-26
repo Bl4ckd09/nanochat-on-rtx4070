@@ -46,3 +46,13 @@ That may explain the loss, because this model is weak at GSM8K and could still h
 ## Reproduce
 
 `tools/tail_sft_modal.py` runs the six trainings on Modal. `tools/tail_compare.py <folder>` prints the tables from the six score files.
+
+## Random control: rule set before the runs
+
+A third arm drops a random 25% of each micro-batch, with the same seeds, steps and test. It was planned after the result above and this section was written before the control runs started.
+
+- If random beats the filter (95% interval for pass@16 above zero, all three seeds up), the filter's choice of examples did some of the harm.
+- If random also loses to plain SFT (interval below zero, all three seeds down), training on fewer examples per step did some of the harm.
+- Both can be true. If neither holds, the control does not settle the question.
+
+The random arm picks new rows every time, while the filter kept dropping the same ones. So a win for random would not separate a bad choice of examples from never seeing some of them.
