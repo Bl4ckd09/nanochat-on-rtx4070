@@ -1,0 +1,35 @@
+[
+  {
+    "probe": "tailsft.py",
+    "files": [
+      "scripts/chat_sft.py",
+      "nanochat/tail_filter.py"
+    ],
+    "expected": {
+      "equal_batches": true,
+      "token_weighted_gradient": true
+    },
+    "advisory": [],
+    "debt": {
+      "token_weighted_gradient": false
+    },
+    "control": "equal_batches",
+    "rejected": false
+  },
+  {
+    "probe": "rtx.py",
+    "files": [
+      "tools/automation/chain_post_training.sh"
+    ],
+    "expected": {
+      "pipeline_failure_propagates": true,
+      "no_fixed_checkout": true
+    },
+    "advisory": [
+      "no_fixed_checkout"
+    ],
+    "debt": {},
+    "control": "pipeline_failure_propagates",
+    "rejected": false
+  }
+]
