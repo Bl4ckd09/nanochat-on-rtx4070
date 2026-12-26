@@ -9,7 +9,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 
-ARMS = {"f0": "plain", "f0.25": "filtered", "r0.25": "random"}
+ARMS = {"f0": "plain", "f0.25": "filtered", "r0.25": "random", "fixed0.25": "fixed"}
 METRICS = ("pass@1", "pass@16", "gold loss mean")
 
 
@@ -43,16 +43,16 @@ def load_runs(directory, baseline="f0", treatment="f0.25"):
     runs = {baseline: {}, treatment: {}}
     indices = None
     for path in sorted(directory.iterdir()):
-        match = re.fullmatch(r"(?:f(\d+(?:\.\d+)?)|r0\.25)-s(-?\d+)\.json", path.name)
+        match = re.fullmatch(r"(?:f(\d+(?:\.\d+)?)|((?:r|fixed)0\.25))-s(-?\d+)\.json", path.name)
         if not match:
             continue
-        arm_key = "r0.25" if match[1] is None else "f" + str(float(match[1])).removesuffix(".0")
+        arm_key = match[2] or "f" + str(float(match[1])).removesuffix(".0")
         if arm_key not in ARMS:
             raise ValueError(f"{path.name}: expected fraction 0 or 0.25")
         arm = ARMS[arm_key]
         if arm not in runs:
             continue
-        seed = int(match[2])
+        seed = int(match[3])
         if seed in runs[arm]:
             raise ValueError(f"{path.name}: duplicate seed {seed} for {arm}")
         problems = read_run(path)
@@ -158,6 +158,7 @@ def self_test():
         for seed in (42, 43):
             save("f0", seed, [0] * 10 + [2] * 10)
         save("r0.25", 42, [0], offset=1)
+        save("fixed0.25", 42, [0], offset=1)
         for correct, expected, delta in (([1] * 20, "gain", 0.5), ([0] * 20, "loss", -0.5),
                                          ([0] * 10 + [2] * 10, "no clear difference", 0.0)):
             for seed in (42, 43):
@@ -177,9 +178,12 @@ def self_test():
             raise AssertionError("mismatched problem indices accepted")
         for seed in (42, 43):
             save("r0.25", seed, [1] * 20)
+            save("fixed0.25", seed, [0] * 20)
         for baseline, treatment, delta, verdict in (
             ("f0", "r0.25", 0.5, "gain"),
             ("r0.25", "f0", -0.5, "loss"),
+            ("f0", "fixed0.25", -0.5, "loss"),
+            ("fixed0.25", "f0", 0.5, "gain"),
         ):
             runs, indices = load_runs(directory, baseline, treatment)
             assert tuple(runs) == (ARMS[baseline], ARMS[treatment])

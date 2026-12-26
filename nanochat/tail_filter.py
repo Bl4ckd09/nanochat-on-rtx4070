@@ -20,8 +20,10 @@ def tail_keep_mask(lt, l0, fraction):
     return keep
 
 
-def tail_filtered_loss(token_losses, targets, l0, fraction, *, generator=None):
-    if generator is None:
+def tail_filtered_loss(token_losses, targets, l0, fraction, *, generator=None, scores=None):
+    if scores is not None:
+        keep = tail_keep_mask(scores, 0, fraction)
+    elif generator is None:
         lt = per_example_loss(token_losses.detach(), targets) if fraction else l0
         keep = tail_keep_mask(lt, l0, fraction)
     else:

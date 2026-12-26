@@ -65,7 +65,7 @@ def check_remote():
 @app.function(image=image, gpu="L4", volumes=volumes, timeout=9600)
 def pilot_remote(fraction: float, seed: int, steps: int, eval_problems: int, mode: str = "margin"):
     link_cache()
-    arm = "r" if mode == "random" else "f"
+    arm = {"random": "r", "fixed": "fixed"}.get(mode, "f")
     tag = f"tail-{arm}{fraction:g}-seed{seed}-steps{steps}-{uuid4().hex[:8]}"
     run_module(
         "scripts.chat_sft",
@@ -103,8 +103,17 @@ def compare(steps: int = 934, eval_problems: int = 1319):
             print(f"fraction={fraction:g} seed={seed} object_id={call.object_id}", flush=True)
 
 
+def spawn_control(mode, steps, eval_problems):
+    for seed in (42, 43, 44):
+        call = pilot_remote.spawn(0.25, seed, steps, eval_problems, mode=mode)
+        print(f"fraction=0.25 seed={seed} object_id={call.object_id}", flush=True)
+
+
 @app.local_entrypoint()
 def control(steps: int = 934, eval_problems: int = 1319):
-    for seed in (42, 43, 44):
-        call = pilot_remote.spawn(0.25, seed, steps, eval_problems, mode="random")
-        print(f"fraction=0.25 seed={seed} object_id={call.object_id}", flush=True)
+    spawn_control("random", steps, eval_problems)
+
+
+@app.local_entrypoint()
+def fixed(steps: int = 934, eval_problems: int = 1319):
+    spawn_control("fixed", steps, eval_problems)

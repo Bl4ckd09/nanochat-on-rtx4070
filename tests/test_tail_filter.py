@@ -56,6 +56,20 @@ def test_random_filter_uses_only_its_generator_and_reduces_kept_tokens():
     assert torch.equal(torch.get_rng_state(), rng_state)
 
 
+def test_fixed_filter_uses_only_scores_and_reduces_kept_tokens():
+    losses = torch.arange(48, dtype=torch.float32).reshape(16, 3)
+    targets = torch.zeros_like(losses, dtype=torch.long)
+    targets[::2, 1:] = -1
+    l0 = torch.zeros(16)
+    scores = torch.tensor([9., 3., 8., 7., 2., 6., 5., 4., 1., 10., 11., 0., 3., 12., 13., 14.])
+    expected = torch.ones(16, dtype=torch.bool)
+    expected[[1, 4, 8, 11]] = False
+    for token_losses, baseline in ((losses, l0), (losses, l0), (losses.flip(0), l0), (losses, losses[:, 0])):
+        loss, keep = tail_filtered_loss(token_losses, targets, baseline, 0.25, scores=scores)
+        assert torch.equal(keep, expected)
+        torch.testing.assert_close(loss, token_losses[(targets != -1) & expected[:, None]].mean())
+
+
 def test_per_example_loss_normalizes_length_and_masks_empty_rows():
     targets = torch.tensor([[0, -1, -1], [0, 0, 0], [-1, -1, -1]])
     losses = torch.tensor([[3.0, 50.0, 50.0], [1.0, 3.0, 5.0], [float("nan"), 10.0, 10.0]])

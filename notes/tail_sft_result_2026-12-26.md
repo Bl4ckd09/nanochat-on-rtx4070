@@ -75,3 +75,13 @@ Mean loss on correct answers was lowest in the random arm, at 0.929 against 0.97
 Both arms dropped 25% of examples overall. No example was dropped three or more times in all three random seeds, against 1,129 for the filter. So the control cannot say whether the filter dropped the wrong examples, or whether dropping the same ones again and again was the problem.
 
 The random runs used a different Modal workspace from the first six, on the same GPU type (L4). The base model gave identical losses in both workspaces on a 50-problem check.
+
+## Fixed random control: rule set before the runs
+
+This arm separates the two explanations the random control left open. Each training example gets one random score at the start, and every micro-batch of 16 drops the 4 lowest scores. So the same examples keep being dropped, as with the filter, but the choice is random. A simulation of four epochs gives a similar pattern to the filter: 64% of examples never dropped against 60%, and 15% dropped all four times against 11%. Seeds, steps and test stay the same.
+
+This section was written before the runs started.
+
+- If fixed random beats the filter (95% interval for pass@16 above zero, all three seeds up), which examples the filter dropped did some of the harm, even with the repetition matched.
+- If fixed random loses to fresh random (interval below zero, all three seeds down), dropping the same examples again and again did some of the harm.
+- Both can be true. If neither holds, this arm does not settle the question.
