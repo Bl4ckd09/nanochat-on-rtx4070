@@ -205,6 +205,8 @@ Fourteen recipe branches were run to completion and closed as failures. They are
 
 **The mixes themselves are published**, so the comparison can be checked rather than taken on trust: [`Marcolini/nanochat-rtx4070-sft-mixes`](https://huggingface.co/datasets/Marcolini/nanochat-rtx4070-sft-mixes) carries all eight as loadable configs, each with the result it produced.
 
+**Skipping training examples during SFT (d24, December 2026).** [TailSFT](https://arxiv.org/abs/2608.25756) drops the examples that have improved most since training began. With a 25% drop, GSM8K pass@16 fell from 22.9% to 19.3% over three seeds. Dropping a random 25% cost less, 1.6 points over six seeds. Two gentler versions of the filter showed no clear difference from plain SFT. This is one 910M model on one dataset, so it is not a replication of the paper. Full write-up: [`notes/tail_sft_result_2026-12-26.md`](notes/tail_sft_result_2026-12-26.md)
+
 Full decision records: [`notes/project_state_2026-04-04.md`](notes/project_state_2026-04-04.md) · [`report_v3.md`](report_v3.md)
 
 ---
