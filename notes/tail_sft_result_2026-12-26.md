@@ -101,3 +101,16 @@ This section was written before the runs started.
 - If fixed random beats the filter (95% interval for pass@16 above zero, all three seeds up), which examples the filter dropped did some of the harm, even with the repetition matched.
 - If fixed random loses to fresh random (interval below zero, all three seeds down), dropping the same examples again and again did some of the harm.
 - Both can be true. If neither holds, this arm does not settle the question.
+
+## Gentler filters and more seeds: rules set before the runs
+
+This section was written before these runs started, and before the fixed random scores were known.
+
+**Gentler filters.** Two new arms use the filter's own ranking with seeds 42, 43 and 44. Each is compared with plain SFT.
+
+- Light: drop 2 of every 16 examples (12.5%) for the whole run. A 10% setting would round to the same 2 of 16.
+- Late: drop 4 of every 16 examples, but only from step 702, the start of the fourth epoch. The learning rate is already falling by then.
+
+An arm counts as a gain if the 95% interval for pass@16 is above zero and all three seeds are up. It counts as harmful if the interval is below zero and all three seeds are down. Anything else is no clear difference. Two arms give two chances of a lucky win, so a gain must repeat on new seeds before it is reported as one.
+
+**More seeds.** Plain SFT and fresh random dropping each get seeds 45, 46 and 47, for six seeds per arm. Seed 44 did not fall in the first three, so the old rule of every seed moving the same way can no longer be met. The new rule is that random dropping hurts if two intervals are both below zero: the 95% interval over test problems with all six seeds, and a 95% t interval over the six seed differences. The first three seeds were already known when this rule was set, so the three new seeds are also reported alone.

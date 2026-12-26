@@ -64,6 +64,7 @@ parser.add_argument("--total-batch-size", type=int, default=524288, help="total 
 parser.add_argument("--no-pack", action="store_true", help="train on one conversation per row")
 parser.add_argument("--tail-filter", type=float, default=0.0, help="fraction in [0, 1) of rows to drop per micro-batch")
 parser.add_argument("--tail-mode", choices=["margin", "random", "fixed"], default="margin", help="how to select rows to drop")
+parser.add_argument("--tail-start-step", type=int, default=0, help="first optimizer step (0-based) at which to drop rows")
 # Optimization
 parser.add_argument("--embedding-lr", type=float, default=0.3, help="learning rate for embedding parameters (Adam)")
 parser.add_argument("--unembedding-lr", type=float, default=0.004, help="learning rate for unembedding parameters (Adam)")
@@ -100,6 +101,10 @@ parser.add_argument("--manual-reasoning-jsonl", type=str, default=os.environ.get
 args = parser.parse_args()
 if not 0 <= args.tail_filter < 1:
     parser.error("--tail-filter must be in [0, 1)")
+if args.tail_start_step < 0:
+    parser.error("--tail-start-step must be nonnegative")
+if args.tail_start_step > 0 and args.tail_filter == 0:
+    parser.error("--tail-start-step > 0 requires --tail-filter > 0")
 if args.tail_mode != "margin" and args.tail_filter == 0:
     parser.error(f"--tail-mode {args.tail_mode} requires --tail-filter > 0")
 if args.tail_filter > 0 and (not args.no_pack or args.lora):
@@ -108,6 +113,8 @@ assert args.keep_best_k >= 1, f"--keep-best-k must be >= 1, got {args.keep_best_
 user_config = vars(args).copy()
 if args.tail_mode == "margin":
     user_config.pop("tail_mode")
+if args.tail_start_step == 0:
+    user_config.pop("tail_start_step")
 # -----------------------------------------------------------------------------
 
 # Compute init
@@ -761,6 +768,7 @@ while True:
                 json.dump({
                     "filter_fraction": args.tail_filter,
                     "tail_mode": args.tail_mode,
+                    "tail_start_step": args.tail_start_step,
                     "seed": args.seed,
                     "steps": step,
                     "mean_l0": mean_l0,
@@ -781,6 +789,7 @@ while True:
     did_backward = False
     micro_batches = grad_accum_steps
     log_tail = args.no_pack and (step + 1) % 10 == 0
+    tail_fraction = args.tail_filter if step >= args.tail_start_step else 0.0
     if args.no_pack:
         if args.num_iterations < 0:
             micro_batches = min(micro_batches, epoch_batches - step * grad_accum_steps)
@@ -795,8 +804,8 @@ while True:
                 # Block checkpointing does not recompute the CE chunks. Their logits can grow peak memory.
                 token_losses = model(x, y, loss_reduction="none")
                 scores = tail_scores[indices] if tail_scores is not None else None
-                loss, keep = tail_filtered_loss(token_losses, y, baseline, args.tail_filter, generator=tail_generator, scores=scores)
-            if args.tail_filter:
+                loss, keep = tail_filtered_loss(token_losses, y, baseline, tail_fraction, generator=tail_generator, scores=scores)
+            if tail_fraction:
                 drops.index_add_(0, indices, (~keep).long())
             tokens = ((y != -1) & keep[:, None]).sum()
             loss_totals += torch.stack((loss.detach() * tokens, tokens))
