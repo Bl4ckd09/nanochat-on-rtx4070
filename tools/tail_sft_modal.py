@@ -62,10 +62,13 @@ def check_remote():
     run_eval("base", base_tag, base_step, 50, 42, f"/out/base-eval-{uuid4().hex[:8]}.json")
 
 
-@app.function(image=image, gpu="L4", volumes=volumes, timeout=9600)
+@app.function(image=image, gpu="L4", volumes=volumes, timeout=10800)
 def pilot_remote(fraction: float, seed: int, steps: int, eval_problems: int, mode: str = "margin", tail_start: int = 0):
     link_cache()
-    arm = "late" if tail_start > 0 else {"random": "r", "fixed": "fixed"}.get(mode, "f")
+    if mode == "balanced":
+        arm = "bal"
+    else:
+        arm = "late" if tail_start > 0 else {"random": "r", "fixed": "fixed"}.get(mode, "f")
     tag = f"tail-{arm}{fraction:g}-seed{seed}-steps{steps}-{uuid4().hex[:8]}"
     run_module(
         "scripts.chat_sft",
@@ -134,3 +137,12 @@ def more_seeds(steps: int = 934, eval_problems: int = 1319):
         for seed in (45, 46, 47):
             call = pilot_remote.spawn(fraction, seed, steps, eval_problems, mode=mode)
             print(f"fraction={fraction:g} seed={seed} object_id={call.object_id}", flush=True)
+
+
+@app.local_entrypoint()
+def causes(eval_problems: int = 1319):
+    # 1245 rounds up 934 / 0.75 to match plain SFT's kept example count.
+    for mode, steps in (("balanced", 934), ("random", 1245)):
+        for seed in (42, 43, 44):
+            call = pilot_remote.spawn(0.25, seed, steps, eval_problems, mode=mode)
+            print(f"fraction=0.25 mode={mode} seed={seed} steps={steps} object_id={call.object_id}", flush=True)

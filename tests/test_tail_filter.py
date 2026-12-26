@@ -34,6 +34,31 @@ def test_drop_smallest_margin_not_smallest_raw_loss():
     torch.testing.assert_close(losses.grad, torch.tensor([[0., 0.], [1/3, 0.], [1/3, 1/3]]), atol=0, rtol=0)
 
 
+def test_balanced_filter_drops_one_smallest_margin_per_length_group():
+    lengths = torch.tensor([8, 1, 12, 16, 4, 10, 5, 14, 2, 7, 11, 3, 15, 6, 13, 9])
+    supervised = torch.arange(16) < lengths[:, None]
+    targets = torch.zeros_like(supervised, dtype=torch.long).masked_fill(~supervised, -1)
+    losses = (17 - lengths).float()[:, None].expand_as(targets)
+    margins = torch.tensor([1, 2, 0, 3, 6, 5, 4, 4, 9, 8, 11, 10, 13, 12, 15, 14])
+    l0 = losses[:, 0] - margins[lengths - 1] + 16
+
+    _, plain_keep = tail_filtered_loss(losses, targets, l0, 0.25)
+    assert torch.equal(plain_keep, lengths > 4)
+
+    loss, keep = tail_filtered_loss(losses, targets, l0, 0.25, balance_length=True)
+    expected = ~torch.isin(lengths, torch.tensor([3, 7, 10, 14]))
+    assert torch.equal(keep, expected)
+    torch.testing.assert_close(loss, losses[supervised & expected[:, None]].mean())
+
+    loss, keep = tail_filtered_loss(losses[:1], targets[:1], l0[:1], 0.99, balance_length=True)
+    assert keep.tolist() == [True]
+    torch.testing.assert_close(loss, losses[:1][supervised[:1]].mean())
+
+    loss, keep = tail_filtered_loss(losses, targets, l0, 0.0, balance_length=True)
+    assert keep.all()
+    torch.testing.assert_close(loss, losses[supervised].mean())
+
+
 def test_random_filter_uses_only_its_generator_and_reduces_kept_tokens():
     losses = torch.arange(48, dtype=torch.float32).reshape(16, 3)
     targets = torch.zeros_like(losses, dtype=torch.long)

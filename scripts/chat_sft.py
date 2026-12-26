@@ -63,7 +63,7 @@ parser.add_argument("--device-batch-size", type=int, default=32, help="per-devic
 parser.add_argument("--total-batch-size", type=int, default=524288, help="total batch size in tokens")
 parser.add_argument("--no-pack", action="store_true", help="train on one conversation per row")
 parser.add_argument("--tail-filter", type=float, default=0.0, help="fraction in [0, 1) of rows to drop per micro-batch")
-parser.add_argument("--tail-mode", choices=["margin", "random", "fixed"], default="margin", help="how to select rows to drop")
+parser.add_argument("--tail-mode", choices=["margin", "random", "fixed", "balanced"], default="margin", help="how to select rows to drop")
 parser.add_argument("--tail-start-step", type=int, default=0, help="first optimizer step (0-based) at which to drop rows")
 # Optimization
 parser.add_argument("--embedding-lr", type=float, default=0.3, help="learning rate for embedding parameters (Adam)")
@@ -804,7 +804,10 @@ while True:
                 # Block checkpointing does not recompute the CE chunks. Their logits can grow peak memory.
                 token_losses = model(x, y, loss_reduction="none")
                 scores = tail_scores[indices] if tail_scores is not None else None
-                loss, keep = tail_filtered_loss(token_losses, y, baseline, tail_fraction, generator=tail_generator, scores=scores)
+                loss, keep = tail_filtered_loss(
+                    token_losses, y, baseline, tail_fraction, generator=tail_generator, scores=scores,
+                    balance_length=args.tail_mode == "balanced",
+                )
             if tail_fraction:
                 drops.index_add_(0, indices, (~keep).long())
             tokens = ((y != -1) & keep[:, None]).sum()
