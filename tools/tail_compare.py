@@ -9,7 +9,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 
-ARMS = {0.0: "plain", 0.25: "filtered"}
+ARMS = {"f0": "plain", "f0.25": "filtered", "r0.25": "random"}
 METRICS = ("pass@1", "pass@16", "gold loss mean")
 
 
@@ -36,17 +36,23 @@ def read_run(path):
         raise ValueError(f"{path.name}: {exc}") from exc
 
 
-def load_runs(directory):
-    runs = {arm: {} for arm in ARMS.values()}
+def load_runs(directory, baseline="f0", treatment="f0.25"):
+    if baseline == treatment:
+        raise ValueError("baseline and treatment must be different arms")
+    baseline, treatment = ARMS[baseline], ARMS[treatment]
+    runs = {baseline: {}, treatment: {}}
     indices = None
     for path in sorted(directory.iterdir()):
-        match = re.fullmatch(r"f(\d+(?:\.\d+)?)-s(-?\d+)\.json", path.name)
+        match = re.fullmatch(r"(?:f(\d+(?:\.\d+)?)|r0\.25)-s(-?\d+)\.json", path.name)
         if not match:
             continue
-        fraction, seed = float(match[1]), int(match[2])
-        if fraction not in ARMS:
+        arm_key = "r0.25" if match[1] is None else "f" + str(float(match[1])).removesuffix(".0")
+        if arm_key not in ARMS:
             raise ValueError(f"{path.name}: expected fraction 0 or 0.25")
-        arm = ARMS[fraction]
+        arm = ARMS[arm_key]
+        if arm not in runs:
+            continue
+        seed = int(match[2])
         if seed in runs[arm]:
             raise ValueError(f"{path.name}: duplicate seed {seed} for {arm}")
         problems = read_run(path)
@@ -57,9 +63,9 @@ def load_runs(directory):
             extra = sorted(problems.keys() - indices)
             raise ValueError(f"{path.name}: mismatched problem indices (missing {missing[:5]}, extra {extra[:5]})")
         runs[arm][seed] = problems
-    plain, filtered = runs["plain"], runs["filtered"]
-    if not plain or plain.keys() != filtered.keys():
-        raise ValueError(f"expected the same nonempty seed set in both arms (plain {sorted(plain)}, filtered {sorted(filtered)})")
+    first, second = runs.values()
+    if not first or first.keys() != second.keys():
+        raise ValueError(f"expected the same nonempty seed set in both arms ({baseline} {sorted(first)}, {treatment} {sorted(second)})")
     return runs, sorted(indices)
 
 
@@ -81,22 +87,23 @@ def bootstrap(deltas):
 
 
 def compare(runs, indices):
-    seeds = sorted(runs["plain"])
-    plain, filtered = ([runs[arm][seed] for seed in seeds] for arm in ARMS.values())
+    first, second = runs.values()
+    seeds = sorted(first)
+    baseline, treatment = ([arm[seed] for seed in seeds] for arm in (first, second))
     deltas = [[], [], []]
-    plain_loss = []
+    baseline_loss = []
     for index in indices:
-        p = tuple(map(mean, zip(*(run[index] for run in plain))))
-        f = tuple(map(mean, zip(*(run[index] for run in filtered))))
-        for values, baseline, treatment in zip(deltas, p, f):
-            values.append(treatment - baseline)
-        plain_loss.append(p[2])
-    hardest = sorted(range(len(indices)), key=plain_loss.__getitem__, reverse=True)[:math.ceil(len(indices) / 10)]
+        b = tuple(map(mean, zip(*(run[index] for run in baseline))))
+        t = tuple(map(mean, zip(*(run[index] for run in treatment))))
+        for values, before, after in zip(deltas, b, t):
+            values.append(after - before)
+        baseline_loss.append(b[2])
+    hardest = sorted(range(len(indices)), key=baseline_loss.__getitem__, reverse=True)[:math.ceil(len(indices) / 10)]
     results = {metric: bootstrap(values) for metric, values in zip(METRICS, deltas)}
     results["gold loss hardest 10% (biased by selection)"] = bootstrap([deltas[2][i] for i in hardest])
     seed_deltas = {
-        seed: mean([f[i][1] - p[i][1] for i in indices])
-        for seed, p, f in zip(seeds, plain, filtered)
+        seed: mean([t[i][1] - b[i][1] for i in indices])
+        for seed, b, t in zip(seeds, baseline, treatment)
     }
     _, lo, hi = results["pass@16"]
     if lo > 0 and all(delta > 0 for delta in seed_deltas.values()):
@@ -126,7 +133,8 @@ def report(runs, indices):
         row(arm, "mean", tuple(map(mean, zip(*summaries))))
 
     results, seed_deltas, verdict = compare(runs, indices)
-    print("\nFiltered minus plain (95% paired problem bootstrap CI, 10000 resamples, seed 0)")
+    baseline, treatment = runs
+    print(f"\n{treatment.capitalize()} minus {baseline} (95% paired problem bootstrap CI, 10000 resamples, seed 0)")
     for metric, (delta, lo, hi) in results.items():
         label = "primary " if metric == "pass@16" else ""
         print(f"{label}{metric}: {delta:+.6f} [{lo:+.6f}, {hi:+.6f}]")
@@ -143,29 +151,42 @@ def self_test():
         def save(arm, seed, correct, offset=0):
             problems = [{"index": i + offset, "n_correct": c, "gold_loss": i / 10}
                         for i, c in enumerate(correct)]
-            (directory / f"f{arm}-s{seed}.json").write_text(
+            (directory / f"{arm}-s{seed}.json").write_text(
                 json.dumps({"num_samples": 16, "problems": problems}), encoding="utf-8"
             )
 
         for seed in (42, 43):
-            save(0, seed, [0] * 10 + [2] * 10)
+            save("f0", seed, [0] * 10 + [2] * 10)
+        save("r0.25", 42, [0], offset=1)
         for correct, expected, delta in (([1] * 20, "gain", 0.5), ([0] * 20, "loss", -0.5),
                                          ([0] * 10 + [2] * 10, "no clear difference", 0.0)):
             for seed in (42, 43):
-                save(0.25, seed, correct)
+                save("f0.25", seed, correct)
             results, seed_deltas, verdict = compare(*load_runs(directory))
             assert verdict == expected, (expected, verdict)
             assert results["pass@16"][0] == delta, results["pass@16"]
             assert seed_deltas == {42: delta, 43: delta}, seed_deltas
             if delta == 0:
                 assert results["pass@16"] == (0, 0, 0), results["pass@16"]
-        save(0.25, 43, [0] * 20, offset=1)
+        save("f0.25", 43, [0] * 20, offset=1)
         try:
             load_runs(directory)
         except ValueError as exc:
             assert "mismatched problem indices" in str(exc), exc
         else:
             raise AssertionError("mismatched problem indices accepted")
+        for seed in (42, 43):
+            save("r0.25", seed, [1] * 20)
+        for baseline, treatment, delta, verdict in (
+            ("f0", "r0.25", 0.5, "gain"),
+            ("r0.25", "f0", -0.5, "loss"),
+        ):
+            runs, indices = load_runs(directory, baseline, treatment)
+            assert tuple(runs) == (ARMS[baseline], ARMS[treatment])
+            results, seed_deltas, actual = compare(runs, indices)
+            assert actual == verdict, (verdict, actual)
+            assert results["pass@16"][0] == delta, results["pass@16"]
+            assert seed_deltas == {42: delta, 43: delta}, seed_deltas
     print("self-test passed")
 
 
@@ -174,12 +195,14 @@ def main():
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("directory", metavar="DIR", type=Path, nargs="?")
     mode.add_argument("--self-test", action="store_true")
+    parser.add_argument("--baseline", choices=ARMS, default="f0")
+    parser.add_argument("--treatment", choices=ARMS, default="f0.25")
     args = parser.parse_args()
     if args.self_test:
         self_test()
     else:
         try:
-            report(*load_runs(args.directory))
+            report(*load_runs(args.directory, args.baseline, args.treatment))
         except (OSError, ValueError) as exc:
             parser.error(str(exc))
 

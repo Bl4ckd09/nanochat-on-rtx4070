@@ -63,13 +63,15 @@ def check_remote():
 
 
 @app.function(image=image, gpu="L4", volumes=volumes, timeout=9600)
-def pilot_remote(fraction: float, seed: int, steps: int, eval_problems: int):
+def pilot_remote(fraction: float, seed: int, steps: int, eval_problems: int, mode: str = "margin"):
     link_cache()
-    tag = f"tail-f{fraction:g}-seed{seed}-steps{steps}-{uuid4().hex[:8]}"
+    arm = "r" if mode == "random" else "f"
+    tag = f"tail-{arm}{fraction:g}-seed{seed}-steps{steps}-{uuid4().hex[:8]}"
     run_module(
         "scripts.chat_sft",
         "--model-source", "base", "--model-tag", base_tag, "--model-step", base_step,
         "--output-tag", tag, "--num-iterations", steps, "--seed", seed, "--tail-filter", fraction,
+        "--tail-mode", mode,
         "--adamw-only", "--optimizer", "default", "--weight-decay", 0.1,
         "--init-lr-frac", 0.05, "--warmup-ratio", 0.2, "--warmdown-ratio", 0.3,
         "--max-seq-len", 512, "--device-batch-size", 16, "--total-batch-size", 16384,
@@ -99,3 +101,10 @@ def compare(steps: int = 934, eval_problems: int = 1319):
         for seed in (42, 43, 44):
             call = pilot_remote.spawn(fraction, seed, steps, eval_problems)
             print(f"fraction={fraction:g} seed={seed} object_id={call.object_id}", flush=True)
+
+
+@app.local_entrypoint()
+def control(steps: int = 934, eval_problems: int = 1319):
+    for seed in (42, 43, 44):
+        call = pilot_remote.spawn(0.25, seed, steps, eval_problems, mode="random")
+        print(f"fraction=0.25 seed={seed} object_id={call.object_id}", flush=True)

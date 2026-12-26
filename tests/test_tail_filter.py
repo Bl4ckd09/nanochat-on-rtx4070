@@ -7,12 +7,13 @@ from nanochat.tail_filter import per_example_loss, tail_filtered_loss, tail_keep
 from scripts.tail_eval import pass_at_k
 
 
-def test_fraction_zero_matches_cross_entropy_and_gradient():
+@pytest.mark.parametrize("generator", [None, torch.Generator().manual_seed(42)])
+def test_fraction_zero_matches_cross_entropy_and_gradient(generator):
     logits = torch.arange(30, dtype=torch.float32).reshape(2, 3, 5).div(10).requires_grad_()
     targets = torch.tensor([[0, 1, -1], [3, -1, -1]])
     flat_logits = logits.flatten(0, 1)
     token_losses = F.cross_entropy(flat_logits, targets.flatten(), ignore_index=-1, reduction="none").view_as(targets)
-    loss, keep = tail_filtered_loss(token_losses, targets, torch.zeros(2), 0.0)
+    loss, keep = tail_filtered_loss(token_losses, targets, torch.zeros(2), 0.0, generator=generator)
     ref = F.cross_entropy(flat_logits, targets.flatten(), ignore_index=-1)
     torch.testing.assert_close(loss, ref)
     torch.testing.assert_close(torch.autograd.grad(loss, logits), torch.autograd.grad(ref, logits))
@@ -31,6 +32,28 @@ def test_drop_smallest_margin_not_smallest_raw_loss():
     assert loss.item() == 3.0
     loss.backward()
     torch.testing.assert_close(losses.grad, torch.tensor([[0., 0.], [1/3, 0.], [1/3, 1/3]]), atol=0, rtol=0)
+
+
+def test_random_filter_uses_only_its_generator_and_reduces_kept_tokens():
+    losses = torch.arange(48, dtype=torch.float32).reshape(16, 3)
+    targets = torch.zeros_like(losses, dtype=torch.long)
+    targets[::2, 1:] = -1
+    l0 = torch.zeros(16)
+    rng_state = torch.get_rng_state()
+    generator = torch.Generator().manual_seed(42)
+    masks = []
+    for _ in range(4):
+        loss, keep = tail_filtered_loss(losses, targets, l0, 0.25, generator=generator)
+        assert keep.sum().item() == 12
+        torch.testing.assert_close(loss, losses[(targets != -1) & keep[:, None]].mean())
+        masks.append(keep)
+    assert not torch.equal(masks[0], masks[1])
+    for token_losses, baseline in ((losses, l0), (losses.flip(0), l0), (losses, losses[:, 0])):
+        generator = torch.Generator().manual_seed(42)
+        for expected in masks:
+            _, keep = tail_filtered_loss(token_losses, targets, baseline, 0.25, generator=generator)
+            assert torch.equal(keep, expected)
+    assert torch.equal(torch.get_rng_state(), rng_state)
 
 
 def test_per_example_loss_normalizes_length_and_masks_empty_rows():
