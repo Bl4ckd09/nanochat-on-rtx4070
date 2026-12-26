@@ -67,7 +67,7 @@ gpu = [
 ]
 
 [tool.uv]
-constraint-dependencies = ["pillow>=13.0.0"]
+constraint-dependencies = ["pillow>=13.0.0", "numpy>=2"]
 conflicts = [
     [
         { extra = "cpu" },
