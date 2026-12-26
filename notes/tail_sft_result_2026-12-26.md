@@ -2,6 +2,8 @@
 
 Dropping the 25% most improved examples in each micro-batch lowered GSM8K pass@16 from 22.9% to 19.3%. That is 3.6 points down, with a 95% interval of 2.0 to 5.3 points. All three seeds moved the same way.
 
+Follow-up runs, described below, compared other ways of dropping examples. None of them beat plain SFT. Dropping a random 25% also hurt, by 1.6 points over six seeds, but less than the filter did.
+
 The idea comes from TailSFT (arXiv 2608.25756). The paper reports a gain of about 2.1 points in pass@16 on MBPP+ with OLMo-3 7B and the same 25% drop.
 
 ## Setup
@@ -75,3 +77,89 @@ Mean loss on correct answers was lowest in the random arm, at 0.929 against 0.97
 Both arms dropped 25% of examples overall. No example was dropped three or more times in all three random seeds, against 1,129 for the filter. So the control cannot say whether the filter dropped the wrong examples, or whether dropping the same ones again and again was the problem.
 
 The random runs used a different Modal workspace from the first six, on the same GPU type (L4). The base model gave identical losses in both workspaces on a 50-problem check.
+
+## Which examples the filter dropped
+
+Mostly the ones with short answers. The table splits the training set into five equal groups by answer length and averages the drop rate over the three seeds.
+
+| Answer length | Average characters | Dropped by the filter |
+|---|---|---|
+| Shortest fifth | 120 | 67.6% |
+| Second | 184 | 35.8% |
+| Third | 243 | 16.2% |
+| Fourth | 320 | 4.4% |
+| Longest fifth | 491 | 0.8% |
+
+Short answers start with a higher loss per token, so they have more room to improve. The 1,129 examples dropped at least three times in every seed started at a mean loss of 4.43, against 3.11 for the 3,846 that no seed ever dropped.
+
+The filter removed only 14.6% of the answer text, while random dropping removed 25%. So the amount of text removed does not explain why the filter did worse than random.
+
+## Fixed random control: rule set before the runs
+
+This arm separates the two explanations the random control left open. Each training example gets one random score at the start, and every micro-batch of 16 drops the 4 lowest scores. So the same examples keep being dropped, as with the filter, but the choice is random. A simulation of four epochs gives a similar pattern to the filter: 64% of examples never dropped against 60%, and 15% dropped all four times against 11%. Seeds, steps and test stay the same.
+
+This section was written before the runs started.
+
+- If fixed random beats the filter (95% interval for pass@16 above zero, all three seeds up), which examples the filter dropped did some of the harm, even with the repetition matched.
+- If fixed random loses to fresh random (interval below zero, all three seeds down), dropping the same examples again and again did some of the harm.
+- Both can be true. If neither holds, this arm does not settle the question.
+
+## Fixed random control: result
+
+Fixed random dropping beat the filter by 2.7 points of pass@16. By the rule above, which examples the filter dropped did some of the harm, even with similar repetition.
+
+| Comparison, pass@16 | Difference (95% interval) | Seeds 42, 43, 44 | Rule |
+|---|---|---|---|
+| Fixed random (21.99%) minus filter (19.26%) | +2.73 points (+1.09 to +4.32) | +4.09, +2.58, +1.52 | Met |
+| Fixed random (21.99%) minus fresh random (21.53%) | +0.45 points (-1.14 to +2.02) | +2.73, -0.15, -1.21 | Not met |
+
+The second row gives no sign that dropping the same examples again and again did harm, but the interval is wide enough to hide a loss of about one point.
+
+A t interval over the three seed differences gives -0.5 to +6.0 points for fixed random against the filter. It includes zero, so three seeds alone are a weak basis for the size of that gap.
+
+Against plain SFT, fixed random scored 0.88 points lower (interval -2.45 to +0.68), which is no clear difference.
+
+The runs matched the plan. Each seed dropped 25% of examples, left 64% never dropped, and dropped about 15% all four times. The filter differs in one way that this arm does not copy: it picked nearly the same examples in every seed, while each seed here drew its own.
+
+## Gentler filters and more seeds: rules set before the runs
+
+This section was written before these runs started, and before the fixed random scores were known.
+
+**Gentler filters.** Two new arms use the filter's own ranking with seeds 42, 43 and 44. Each is compared with plain SFT.
+
+- Light: drop 2 of every 16 examples (12.5%) for the whole run. A 10% setting would round to the same 2 of 16.
+- Late: drop 4 of every 16 examples, but only from step 702, the start of the fourth epoch. The learning rate is already falling by then.
+
+An arm counts as a gain if the 95% interval for pass@16 is above zero and all three seeds are up. It counts as harmful if the interval is below zero and all three seeds are down. Anything else is no clear difference. Two arms give two chances of a lucky win, so a gain must repeat on new seeds before it is reported as one.
+
+**More seeds.** Plain SFT and fresh random dropping each get seeds 45, 46 and 47, for six seeds per arm. Seed 44 did not fall in the first three, so the old rule of every seed moving the same way can no longer be met. The new rule is that random dropping hurts if two intervals are both below zero: the 95% interval over test problems with all six seeds, and a 95% t interval over the six seed differences. The first three seeds were already known when this rule was set, so the three new seeds are also reported alone.
+
+## Gentler filters: result
+
+Neither gentler filter beat plain SFT. By the rule above, both are no clear difference.
+
+| Arm, pass@16 | Minus plain (22.87%), 95% interval | Seeds 42, 43, 44 | t interval over seeds | Rule |
+|---|---|---|---|---|
+| Light (21.56%) | -1.31 points (-2.86 to +0.23) | -1.29, -0.83, -1.82 | -2.5 to -0.1 | No clear difference |
+| Late (21.73%) | -1.14 points (-2.75 to +0.45) | -2.88, +0.23, -0.76 | -5.1 to +2.8 | No clear difference |
+
+The light arm leans towards harm. All three seeds fell, and its pass@1 was 1.76% against 2.03% (difference -0.27 points, interval -0.43 to -0.12). The rule uses the pass@16 interval, which includes zero.
+
+Both arms scored above the full 25% filter, by 2.3 points for light (+0.7 to +3.9) and 2.5 points for late (+0.8 to +4.1), with all three seeds up. The rules did not plan for that comparison, and both t intervals over seeds include zero.
+
+The runs matched the plan. Light dropped 12.5% of examples over the run. Late dropped 6.2%, all in the fourth epoch.
+
+## More seeds: result
+
+Dropping a random 25% of each micro-batch hurts. Over six seeds it lowered pass@16 from 22.64% to 21.01%, and both intervals in the rule are below zero.
+
+| Random minus plain, pass@16 | Difference (95% interval) | t interval over seeds | Seeds down |
+|---|---|---|---|
+| All six seeds | -1.63 points (-2.81 to -0.44) | -2.6 to -0.7 | 5 of 6 |
+| New seeds only (45, 46, 47) | -1.92 points (-3.51 to -0.28) | -3.0 to -0.9 | 3 of 3 |
+
+The new seeds fell by 2.27, 1.44 and 2.05 points. They show the loss without help from the first three.
+
+Random dropping again gave a lower mean loss on correct answers, 0.928 against 0.970, while solving fewer problems.
+
+The random arm takes the same number of steps on fewer examples. These runs do not say whether longer training would close the gap.
