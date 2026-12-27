@@ -63,16 +63,6 @@ def lr_at(step, steps, base_lr, warmup_ratio):
     return base_lr * (step / warmup)
 
 
-def batch_loss(logits, targets, l0, fraction):
-    token_losses = F.cross_entropy(
-        logits.float().reshape(-1, logits.size(-1)),
-        targets.reshape(-1),
-        ignore_index=-1,
-        reduction="none",
-    ).view_as(targets)
-    return tail_filtered_loss(token_losses, targets, l0, fraction)
-
-
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", default="Qwen/Qwen2.5-1.5B")
@@ -109,14 +99,13 @@ def parse_args(argv=None):
     return args
 
 
-def _token_losses(model, x, y, mask):
-    logits = model(input_ids=x, attention_mask=mask).logits
-    return F.cross_entropy(
-        logits.float().reshape(-1, logits.size(-1)),
-        y.reshape(-1),
-        ignore_index=-1,
-        reduction="none",
-    ).view_as(y)
+def supervised_token_losses(model, x, y, mask):
+    hidden = model.model(input_ids=x, attention_mask=mask).last_hidden_state
+    supervised = y != -1
+    logits = model.lm_head(hidden[supervised])
+    token_ce = F.cross_entropy(logits.float(), y[supervised], reduction="none")
+    losses = torch.zeros(y.shape, dtype=token_ce.dtype, device=y.device)
+    return losses.masked_scatter(supervised, token_ce)
 
 
 def _measure_l0(model, encoded, batch_size, pad_id, device, autocast):
@@ -127,7 +116,7 @@ def _measure_l0(model, encoded, batch_size, pad_id, device, autocast):
             indices = list(range(start, min(start + batch_size, len(encoded))))
             x, y, mask = collate([encoded[i] for i in indices], pad_id)
             x, y, mask = x.to(device), y.to(device), mask.to(device)
-            l0[indices] = per_example_loss(_token_losses(model, x, y, mask), y)
+            l0[indices] = per_example_loss(supervised_token_losses(model, x, y, mask), y)
     model.train()
     return l0
 
@@ -142,7 +131,8 @@ def _optimizer_step(model, optimizer, encoded, index_batches, l0, pad_id, device
         x, y, mask = x.to(device), y.to(device), mask.to(device)
         baseline = l0[torch.tensor(indices, device=device, dtype=torch.long)]
         with autocast:
-            loss, keep = batch_loss(model(input_ids=x, attention_mask=mask).logits, y, baseline, fraction)
+            token_losses = supervised_token_losses(model, x, y, mask)
+            loss, keep = tail_filtered_loss(token_losses, y, baseline, fraction)
         (loss / n_micro).backward()
         total += float(loss.detach())
         seen += len(indices)

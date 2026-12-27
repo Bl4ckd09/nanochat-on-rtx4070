@@ -4,9 +4,9 @@ import pytest
 import torch
 import torch.nn.functional as F
 
+from nanochat.tail_filter import tail_filtered_loss
 from scripts.hf_gsm8k_eval import build_prompt, strip_annotations
 from scripts.hf_sft import (
-    batch_loss,
     collate,
     encode_row,
     epoch_order,
@@ -14,6 +14,7 @@ from scripts.hf_sft import (
     load_data,
     lr_at,
     parse_args,
+    supervised_token_losses,
 )
 
 
@@ -147,9 +148,84 @@ def test_fraction_zero_loss_equals_token_mean():
         [-1, 4, 5, -1, -1],
         [0, 1, 2, 3, 4],
     ])
-    loss, keep = batch_loss(logits, targets, torch.zeros(3), 0.0)
     token_losses = F.cross_entropy(
         logits.reshape(-1, 7), targets.reshape(-1), ignore_index=-1, reduction="none",
     ).view_as(targets)
+    loss, keep = tail_filtered_loss(token_losses, targets, torch.zeros(3), 0.0)
     torch.testing.assert_close(loss, token_losses[targets != -1].mean())
     assert keep.tolist() == [True, True, True]
+
+
+class _Hidden:
+    def __init__(self, last_hidden_state):
+        self.last_hidden_state = last_hidden_state
+
+
+class _Backbone(torch.nn.Module):
+    def __init__(self, embed):
+        super().__init__()
+        self.embed = embed
+
+    def forward(self, input_ids, attention_mask=None):
+        return _Hidden(self.embed(input_ids))
+
+
+class _CountingHead(torch.nn.Linear):
+    def __init__(self, dim, vocab):
+        super().__init__(dim, vocab, bias=False)
+        self.rows = []
+
+    def forward(self, x):
+        self.rows.append(int(x.shape[0]))
+        return super().forward(x)
+
+
+class TinyLM(torch.nn.Module):
+    def __init__(self, vocab=11, dim=8):
+        super().__init__()
+        embed = torch.nn.Embedding(vocab, dim)
+        self.model = _Backbone(embed)
+        self.lm_head = _CountingHead(dim, vocab)
+
+
+def _full_token_losses(model, x, y, mask):
+    hidden = model.model(input_ids=x, attention_mask=mask).last_hidden_state
+    logits = model.lm_head(hidden)
+    return F.cross_entropy(
+        logits.float().reshape(-1, logits.size(-1)),
+        y.reshape(-1),
+        ignore_index=-1,
+        reduction="none",
+    ).view_as(y)
+
+
+def test_supervised_token_losses_match_full_logits_and_grads():
+    torch.manual_seed(0)
+    x = torch.tensor([[1, 2, 3, 4, 5], [6, 7, 0, 0, 0], [8, 9, 1, 2, 3]])
+    y = torch.tensor([
+        [-1, -1, 1, 2, 3],
+        [-1, 4, 5, -1, -1],
+        [0, 1, 2, 3, 4],
+    ])
+    mask = torch.tensor([[1, 1, 1, 1, 1], [1, 1, 0, 0, 0], [1, 1, 1, 1, 1]])
+    n_sup = int((y != -1).sum())
+    ref = TinyLM()
+    got = TinyLM()
+    got.load_state_dict(ref.state_dict())
+    token_got = supervised_token_losses(got, x, y, mask)
+    token_ref = _full_token_losses(ref, x, y, mask)
+    torch.testing.assert_close(token_got, token_ref)
+    assert got.lm_head.rows == [n_sup]
+    l0 = torch.tensor([0.3, 1.1, 0.7])
+    for fraction in (0.0, 0.25):
+        ref.zero_grad(set_to_none=True)
+        got.zero_grad(set_to_none=True)
+        loss_ref, keep_ref = tail_filtered_loss(_full_token_losses(ref, x, y, mask), y, l0, fraction)
+        loss_got, keep_got = tail_filtered_loss(supervised_token_losses(got, x, y, mask), y, l0, fraction)
+        torch.testing.assert_close(loss_got, loss_ref)
+        assert keep_got.tolist() == keep_ref.tolist()
+        loss_ref.backward()
+        loss_got.backward()
+        for p_ref, p_got in zip(ref.parameters(), got.parameters()):
+            torch.testing.assert_close(p_got.grad, p_ref.grad)
+    assert got.lm_head.rows == [n_sup, n_sup, n_sup]
