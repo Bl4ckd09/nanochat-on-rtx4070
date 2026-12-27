@@ -226,3 +226,13 @@ Mean loss on the correct answers was worse with longer training, 1.054 against 0
 The intervals above resample problems and do not cover the variation between seeds. An interval over the three seeds is wider and includes zero for both rule comparisons (-1.5 to +4.3 for balanced minus filter, -1.4 to +6.3 for longer minus fresh random).
 
 Seed 43 of the longer arm restarted after its first training finished and before any score was saved. The result uses the second training, which is the only one with scores. Both trainings dropped each example the same number of times. The six runs cost $12.31, including that restart.
+
+## Longer plain SFT: rules set before the runs
+
+This section was written before these runs started. Plain SFT runs for 1,245 steps with seeds 42, 43 and 44, the same length as the longer random runs. It sees about a third more examples than they do. Both comparisons use pass@16.
+
+- If longer plain beats plain at 934 steps (95% interval above zero, all three seeds up), more training helps on its own.
+- If longer random beats longer plain (95% interval above zero, all three seeds up), random dropping helped at equal steps. That would need new seeds before it is reported as a gain.
+- If longer plain beats longer random by the same test, random dropping still hurts at equal steps.
+- Any other outcome is no clear difference. Three seeds detect a gap of about 2.3 points four times in five, so a smaller one can be missed.
+- pass@1 is reported next to it and does not decide the rule.
