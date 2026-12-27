@@ -226,3 +226,34 @@ Mean loss on the correct answers was worse with longer training, 1.054 against 0
 The intervals above resample problems and do not cover the variation between seeds. An interval over the three seeds is wider and includes zero for both rule comparisons (-1.5 to +4.3 for balanced minus filter, -1.4 to +6.3 for longer minus fresh random).
 
 Seed 43 of the longer arm restarted after its first training finished and before any score was saved. The result uses the second training, which is the only one with scores. Both trainings dropped each example the same number of times. The six runs cost $12.31, including that restart.
+
+## Longer plain SFT: rules set before the runs
+
+This section was written before these runs started. Plain SFT runs for 1,245 steps with seeds 42, 43 and 44, the same length as the longer random runs. It sees about a third more examples than they do. Both comparisons use pass@16.
+
+- If longer plain beats plain at 934 steps (95% interval above zero, all three seeds up), more training helps on its own.
+- If longer random beats longer plain (95% interval above zero, all three seeds up), random dropping helped at equal steps. That would need new seeds before it is reported as a gain.
+- If longer plain beats longer random by the same test, random dropping still hurts at equal steps.
+- Any other outcome is no clear difference. Three seeds detect a gap of about 2.3 points four times in five, so a smaller one can be missed.
+- pass@1 is reported next to it and does not decide the rule.
+
+## Longer plain SFT: result
+
+All three runs finished on 27 December 2026 and were scored on all 1,319 problems. They cost $5.91.
+
+| Arm, mean of seeds 42 to 44 | pass@16 | pass@1 | Mean loss on correct answers |
+|---|---|---|---|
+| Plain SFT, 934 steps | 22.87% | 2.03% | 0.970 |
+| Fresh random, 1,245 steps | 23.96% | 2.26% | 1.054 |
+| Plain SFT, 1,245 steps | 24.67% | 2.40% | 1.196 |
+
+| Comparison, pass@16 | Difference | 95% interval | Seeds 42, 43, 44 | Rule |
+|---|---|---|---|---|
+| Longer plain minus plain | +1.79 points | +0.25 to +3.34 | +1.06, +1.97, +2.35 | met |
+| Longer random minus longer plain | -0.71 points | -2.30 to +0.89 | -1.59, +0.53, -1.06 | no clear difference |
+
+More training helps on its own. An interval over the three seeds also stays above zero (+0.15 to +3.44), and pass@1 rose by 0.37 points (+0.21 to +0.54).
+
+At equal steps, random dropping showed no gain. Its 1.09-point lead over plain at 934 steps needs no explanation beyond the extra steps. Three seeds cannot rule out a small harm.
+
+Loss on the correct answers got worse with longer training while pass@16 improved, so that loss is a poor guide to when to stop here. These runs do not show where the gains end.
