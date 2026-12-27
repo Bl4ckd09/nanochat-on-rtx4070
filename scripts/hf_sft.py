@@ -88,6 +88,7 @@ def parse_args(argv=None):
     parser.add_argument("--tail-filter", type=float, default=0.0)
     parser.add_argument("--out-dir", type=Path, required=True)
     parser.add_argument("--probe", action="store_true")
+    parser.add_argument("--data", type=Path, default=None)
     args = parser.parse_args(argv)
     if args.steps < 1:
         parser.error("--steps must be positive")
@@ -161,6 +162,22 @@ def _longest_batches(encoded, batch_size, grad_accum):
     return batches[:grad_accum]
 
 
+def load_data(path):
+    rows = []
+    with Path(path).open(encoding="utf-8") as handle:
+        for line_no, line in enumerate(handle, 1):
+            line = line.strip()
+            if not line:
+                continue
+            row = json.loads(line)
+            if "question" not in row or "answer" not in row:
+                raise KeyError(f"{path}:{line_no} missing question or answer")
+            rows.append(row)
+    if not rows:
+        raise ValueError(f"{path} is empty")
+    return rows
+
+
 def train(args):
     from transformers import AutoModelForCausalLM, AutoTokenizer
     from tasks.gsm8k import GSM8K
@@ -184,8 +201,19 @@ def train(args):
     model.train()
     pad_id = tokenizer.pad_token_id if tokenizer.pad_token_id is not None else tokenizer.eos_token_id
 
-    rows = GSM8K("main", "train").ds
-    encoded = [encode_row(tokenizer, row["question"], row["answer"], args.max_len) for row in rows]
+    rows = load_data(args.data) if args.data is not None else GSM8K("main", "train").ds
+    encoded, skipped_long = [], 0
+    for row in rows:
+        try:
+            encoded.append(encode_row(tokenizer, row["question"], row["answer"], args.max_len))
+        except ValueError:
+            if args.data is None:
+                raise
+            skipped_long += 1
+    if args.data is not None:
+        print(f"skipped_long {skipped_long}", flush=True)
+        if not encoded:
+            raise ValueError(f"{args.data} has no rows within max_len {args.max_len}")
     n = len(encoded)
     l0 = torch.zeros(n, device=device)
     if args.tail_filter > 0:
@@ -267,6 +295,10 @@ def train(args):
         "loss_curve": loss_curve,
         "peak_memory_gb": peak,
     }
+    if args.data is not None:
+        stats["data"] = str(args.data)
+        stats["data_rows"] = len(rows)
+        stats["skipped_long"] = skipped_long
     (args.out_dir / "stats.json").write_text(json.dumps(stats, indent=2, allow_nan=False) + "\n", encoding="utf-8")
 
 

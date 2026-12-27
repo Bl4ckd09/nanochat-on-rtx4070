@@ -38,7 +38,7 @@ def eval_remote(settings: str, max_problems: int, label: str, model: str = "", s
 
 
 @app.function(image=image, gpu="L40S", volumes={"/out": out}, timeout=2700, retries=0)
-def train_remote(label: str, seed: int, steps: int, tail_filter: float, probe: bool):
+def train_remote(label: str, seed: int, steps: int, tail_filter: float, probe: bool, data: str = ""):
     out.reload()
     dest = Path(f"/out/hf_sft/{label}")
     if (dest / "config.json").exists():
@@ -50,10 +50,27 @@ def train_remote(label: str, seed: int, steps: int, tail_filter: float, probe: b
     ]
     if probe:
         cmd.append("--probe")
+    if data:
+        cmd.extend(["--data", data])
     env = os.environ.copy()
     env["PYTORCH_ALLOC_CONF"] = "expandable_segments:True"
     try:
         subprocess.run(cmd, check=True, env=env)
+    finally:
+        out.commit()
+
+
+@app.function(image=image, gpu="L40S", volumes={"/out": out}, timeout=2700, retries=0)
+def self_data_remote(label: str, max_problems: int, num_samples: int):
+    out.reload()
+    cmd = [
+        sys.executable, "-u", "-m", "scripts.hf_self_data",
+        "--out-dir", f"/out/hf_data/{label}", "--num-samples", str(num_samples),
+    ]
+    if max_problems:
+        cmd.extend(["--max-problems", str(max_problems)])
+    try:
+        subprocess.run(cmd, check=True)
     finally:
         out.commit()
 
@@ -76,5 +93,10 @@ def main(label: str, settings: str = "4:1:0,4:16:1,0:16:1", max_problems: int = 
 
 
 @app.local_entrypoint()
-def train(label: str, seed: int = 42, steps: int = 934, tail_filter: float = 0.0, probe: bool = False):
-    train_remote.remote(label, seed, steps, tail_filter, probe)
+def train(label: str, seed: int = 42, steps: int = 934, tail_filter: float = 0.0, probe: bool = False, data: str = ""):
+    train_remote.remote(label, seed, steps, tail_filter, probe, data)
+
+
+@app.local_entrypoint()
+def self_data(label: str, max_problems: int = 0, num_samples: int = 16):
+    self_data_remote.remote(label, max_problems, num_samples)

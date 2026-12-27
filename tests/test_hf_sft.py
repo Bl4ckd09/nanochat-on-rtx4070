@@ -11,6 +11,7 @@ from scripts.hf_sft import (
     encode_row,
     epoch_order,
     iter_batches,
+    load_data,
     lr_at,
     parse_args,
 )
@@ -106,6 +107,36 @@ def test_parse_args_rejects_bad_values(tmp_path):
     assert args.batch_size == 16
     assert args.grad_accum == 2
     assert args.probe is False
+    assert args.data is None
+
+
+def test_load_data_reads_question_answer_jsonl(tmp_path):
+    path = tmp_path / "data.jsonl"
+    path.write_text(
+        '{"question": "What is 2+2?", "answer": "2+2=4\\n#### 4"}\n'
+        '{"index": 1, "question": "What is 1+1?", "answer": "1+1=2\\n#### 2"}\n',
+        encoding="utf-8",
+    )
+    rows = load_data(path)
+    assert len(rows) == 2
+    assert rows[0]["question"] == "What is 2+2?"
+    assert rows[1]["answer"].endswith("#### 2")
+    args = parse_args(["--out-dir", str(tmp_path), "--data", str(path)])
+    assert args.data == path
+
+
+def test_load_data_rejects_empty_file(tmp_path):
+    path = tmp_path / "empty.jsonl"
+    path.write_text("", encoding="utf-8")
+    with pytest.raises(ValueError):
+        load_data(path)
+
+
+def test_load_data_rejects_missing_key(tmp_path):
+    path = tmp_path / "bad.jsonl"
+    path.write_text('{"question": "What is 2+2?"}\n', encoding="utf-8")
+    with pytest.raises(KeyError):
+        load_data(path)
 
 
 def test_fraction_zero_loss_equals_token_mean():
