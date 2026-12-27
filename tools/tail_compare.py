@@ -9,7 +9,10 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 
-ARMS = {"f0": "plain", "f0.25": "filtered", "r0.25": "random", "fixed0.25": "fixed", "f0.125": "light", "late0.25": "late"}
+ARMS = {
+    "f0": "plain", "f0.25": "filtered", "r0.25": "random", "fixed0.25": "fixed",
+    "f0.125": "light", "late0.25": "late", "bal0.25": "balanced", "rlong0.25": "longer",
+}
 METRICS = ("pass@1", "pass@16", "gold loss mean")
 
 
@@ -43,7 +46,7 @@ def load_runs(directory, baseline="f0", treatment="f0.25"):
     runs = {baseline: {}, treatment: {}}
     indices = None
     for path in sorted(directory.iterdir()):
-        match = re.fullmatch(r"(?:f(\d+(?:\.\d+)?)|((?:r|fixed|late)0\.25))-s(-?\d+)\.json", path.name)
+        match = re.fullmatch(r"(?:f(\d+(?:\.\d+)?)|((?:r|fixed|late|bal|rlong)0\.25))-s(-?\d+)\.json", path.name)
         if not match:
             continue
         arm_key = match[2] or "f" + str(float(match[1])).removesuffix(".0")
@@ -161,6 +164,8 @@ def self_test():
         save("fixed0.25", 42, [0], offset=1)
         save("f0.125", 42, [0], offset=1)
         save("late0.25", 42, [0], offset=1)
+        save("bal0.25", 42, [0], offset=1)
+        save("rlong0.25", 42, [0], offset=1)
         for correct, expected, delta in (([1] * 20, "gain", 0.5), ([0] * 20, "loss", -0.5),
                                          ([0] * 10 + [2] * 10, "no clear difference", 0.0)):
             for seed in (42, 43):
@@ -183,6 +188,8 @@ def self_test():
             save("fixed0.25", seed, [0] * 20)
             save("f0.125", seed, [1] * 20)
             save("late0.25", seed, [0] * 20)
+            save("bal0.25", seed, [1] * 20)
+            save("rlong0.25", seed, [0] * 20)
         for baseline, treatment, delta, verdict in (
             ("f0", "r0.25", 0.5, "gain"),
             ("r0.25", "f0", -0.5, "loss"),
@@ -192,6 +199,8 @@ def self_test():
             ("f0.125", "f0", -0.5, "loss"),
             ("f0", "late0.25", -0.5, "loss"),
             ("late0.25", "f0", 0.5, "gain"),
+            ("rlong0.25", "bal0.25", 1.0, "gain"),
+            ("bal0.25", "rlong0.25", -1.0, "loss"),
         ):
             runs, indices = load_runs(directory, baseline, treatment)
             assert tuple(runs) == (ARMS[baseline], ARMS[treatment])

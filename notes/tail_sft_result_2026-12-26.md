@@ -163,3 +163,66 @@ The new seeds fell by 2.27, 1.44 and 2.05 points. They show the loss without hel
 Random dropping again gave a lower mean loss on correct answers, 0.928 against 0.970, while solving fewer problems.
 
 The random arm takes the same number of steps on fewer examples. These runs do not say whether longer training would close the gap.
+
+## Where the filter lost: problems with short answers
+
+This breakdown was made after seeing the results above, so it suggests a cause and does not prove one. It splits the 1,319 test problems by the length of the correct answer. The short group is the shortest 40% (528 problems).
+
+| Comparison, seeds 42 to 44 | Short group, pass@16 | Other 60%, pass@16 |
+|---|---|---|
+| 25% filter minus plain | -6.8 points (-9.5 to -4.1) | -1.5 points (-3.4 to +0.4) |
+| 25% filter minus fresh random | -4.9 points (-7.7 to -2.1) | -0.6 points (-2.6 to +1.4) |
+| 25% filter minus fixed random | -5.4 points (-8.1 to -2.5) | -1.0 points (-2.9 to +1.0) |
+| Light filter minus plain | -3.3 points (-6.0 to -0.8) | 0.0 points (-1.9 to +1.9) |
+
+About 75% of the filter's loss came from the short group. The model trained with the filter also wrote answers 7.3 tokens longer there than the plain model did, and 1.0 token shorter elsewhere. Short training answers are the ones the filter dropped most, so it may have taught the model less about short solutions.
+
+Easy problems have more room to fall, because plain SFT solves 32.6% of the short group against 16.4% of the rest. That alone does not explain the gap to the two random arms.
+
+## Two tests of the causes: rules set before the runs
+
+This section was written before these runs started. Both arms use seeds 42, 43 and 44.
+
+**Length-balanced filter.** Each micro-batch of 16 is sorted by answer length and cut into four groups of 4. The example that improved most in each group is dropped. It still drops 25%, with the filter's own ranking, but no longer mostly short answers. A simulation puts the drop rate at 30% for the shortest fifth and 23% for the longest, against 70% and 1% for the original filter.
+
+- If balanced beats the original filter on pass@16 (95% interval above zero, all three seeds up), dropping mostly short answers did some of the harm.
+- If that holds and the gain is larger in the short group than in the rest (95% interval for the gap above zero), the breakdown above is confirmed.
+- Balanced is also compared with fresh random and with plain, for scale. A win over plain would need new seeds before it is reported as a gain.
+
+**Longer random drop.** Fresh random dropping runs for 1,245 steps in place of 934, so it trains on about as many examples as plain SFT. The learning rate schedule stretches with it.
+
+- If longer random beats fresh random on pass@16 (95% interval above zero, all three seeds up), seeing fewer examples did some of the harm.
+- If not, the test does not settle the question. The loss to recover is only about 1.6 points, and three seeds have roughly even odds of detecting that.
+- pass@1 is reported next to it because it separated random from plain more clearly. It does not decide the rule.
+
+## Two tests of the causes: result
+
+All six runs finished on 27 December 2026 and were scored on all 1,319 problems.
+
+| Arm, mean of seeds 42 to 44 | pass@16 | pass@1 |
+|---|---|---|
+| 25% filter | 19.26% | 1.53% |
+| Length-balanced filter | 20.67% | 1.72% |
+| Fresh random, 934 steps | 21.53% | 1.79% |
+| Plain SFT, 934 steps | 22.87% | 2.03% |
+| Fresh random, 1,245 steps | 23.96% | 2.26% |
+
+| Comparison, pass@16 | Difference | 95% interval | Seeds 42, 43, 44 | Rule |
+|---|---|---|---|---|
+| Balanced minus 25% filter | +1.42 points | -0.10 to +2.93 | +0.23, +2.58, +1.44 | not met |
+| Longer random minus fresh random | +2.43 points | +0.81 to +4.04 | +1.90, +4.17, +1.21 | met |
+| Balanced minus fresh random | -0.86 points | -2.43 to +0.76 | -1.14, -0.15, -1.29 | for scale |
+| Balanced minus plain | -2.20 points | -3.84 to -0.61 | -3.56, -1.82, -1.21 | for scale |
+| Longer random minus plain | +1.09 points | -0.48 to +2.68 | -0.53, +2.50, +1.29 | for scale |
+
+**Length balance: not shown.** All three seeds went up, but the interval just includes zero, so the first rule is not met. The second rule depends on the first, so the short-answer breakdown is not confirmed either. The numbers lean the way the breakdown predicts. The gain was 3.28 points in the short group (+0.57 to +5.93) and 0.17 in the rest (-1.60 to +1.94), with a gap of 3.11 (-0.07 to +6.25). pass@1 also rose by 0.20 points (+0.06 to +0.33), which does not decide the rule. The balanced filter still dropped 33% of the shortest fifth and 17% of the longest.
+
+**Less training: some of the harm.** Random dropping for a third more steps recovered the loss, so the rule is met. The longer runs train on about as many examples as plain SFT, and they also make a third more optimizer updates. This test cannot tell those two apart.
+
+Longer random is not a win over plain. Its pass@16 interval includes zero and seed 42 went down. pass@1 was higher by 0.23 points (+0.07 to +0.39), but plain SFT was never run for 1,245 steps, so extra steps alone could explain that.
+
+Mean loss on the correct answers was worse with longer training, 1.054 against 0.970 for plain and 0.929 for fresh random. So the longer runs solved more problems while giving the reference answers less probability.
+
+The intervals above resample problems and do not cover the variation between seeds. An interval over the three seeds is wider and includes zero for both rule comparisons (-1.5 to +4.3 for balanced minus filter, -1.4 to +6.3 for longer minus fresh random).
+
+Seed 43 of the longer arm restarted after its first training finished and before any score was saved. The result uses the second training, which is the only one with scores. Both trainings dropped each example the same number of times. The six runs cost $12.31, including that restart.

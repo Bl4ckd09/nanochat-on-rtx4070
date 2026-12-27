@@ -20,12 +20,26 @@ def tail_keep_mask(lt, l0, fraction):
     return keep
 
 
-def tail_filtered_loss(token_losses, targets, l0, fraction, *, generator=None, scores=None):
+def _length_balanced_keep_mask(lt, l0, targets, fraction):
+    drop = _drop_count(lt.numel(), fraction)
+    keep = lt.new_ones(lt.shape, dtype=torch.bool)
+    if drop > 0:
+        order = (targets != -1).sum(dim=1).argsort(stable=True)
+        margins = lt - l0
+        for rows in torch.tensor_split(order, drop):
+            keep[rows[margins[rows].argsort(stable=True)[:1]]] = False
+    return keep
+
+
+def tail_filtered_loss(token_losses, targets, l0, fraction, *, generator=None, scores=None, balance_length: bool = False):
     if scores is not None:
         keep = tail_keep_mask(scores, 0, fraction)
     elif generator is None:
         lt = per_example_loss(token_losses.detach(), targets) if fraction else l0
-        keep = tail_keep_mask(lt, l0, fraction)
+        if balance_length and fraction > 0:
+            keep = _length_balanced_keep_mask(lt, l0, targets, fraction)
+        else:
+            keep = tail_keep_mask(lt, l0, fraction)
     else:
         n = targets.size(0)
         drop = _drop_count(n, fraction)
