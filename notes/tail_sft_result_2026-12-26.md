@@ -236,3 +236,24 @@ This section was written before these runs started. Plain SFT runs for 1,245 ste
 - If longer plain beats longer random by the same test, random dropping still hurts at equal steps.
 - Any other outcome is no clear difference. Three seeds detect a gap of about 2.3 points four times in five, so a smaller one can be missed.
 - pass@1 is reported next to it and does not decide the rule.
+
+## Longer plain SFT: result
+
+All three runs finished on 27 December 2026 and were scored on all 1,319 problems. They cost $5.91.
+
+| Arm, mean of seeds 42 to 44 | pass@16 | pass@1 | Mean loss on correct answers |
+|---|---|---|---|
+| Plain SFT, 934 steps | 22.87% | 2.03% | 0.970 |
+| Fresh random, 1,245 steps | 23.96% | 2.26% | 1.054 |
+| Plain SFT, 1,245 steps | 24.67% | 2.40% | 1.196 |
+
+| Comparison, pass@16 | Difference | 95% interval | Seeds 42, 43, 44 | Rule |
+|---|---|---|---|---|
+| Longer plain minus plain | +1.79 points | +0.25 to +3.34 | +1.06, +1.97, +2.35 | met |
+| Longer random minus longer plain | -0.71 points | -2.30 to +0.89 | -1.59, +0.53, -1.06 | no clear difference |
+
+More training helps on its own. An interval over the three seeds also stays above zero (+0.15 to +3.44), and pass@1 rose by 0.37 points (+0.21 to +0.54).
+
+At equal steps, random dropping showed no gain. Its 1.09-point lead over plain at 934 steps needs no explanation beyond the extra steps. Three seeds cannot rule out a small harm.
+
+Loss on the correct answers got worse with longer training while pass@16 improved, so that loss is a poor guide to when to stop here. These runs do not show where the gains end.
