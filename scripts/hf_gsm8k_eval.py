@@ -116,7 +116,11 @@ def evaluate(args):
     limit = len(test) if args.max_problems is None else min(len(test), args.max_problems)
     rows = [test.ds[i] for i in range(limit)]
     args.out_dir.mkdir(parents=True, exist_ok=True)
-    llm = LLM(model=args.model, revision=args.revision, dtype="bfloat16", max_model_len=4096, seed=args.seed)
+    local = Path(args.model).is_dir()
+    llm_kw = {"model": args.model, "dtype": "bfloat16", "max_model_len": 4096, "seed": args.seed}
+    if not local:
+        llm_kw["revision"] = args.revision
+    llm = LLM(**llm_kw)
 
     for shots, num_samples, temperature in args.settings:
         shot_rows = [(train.ds[i]["question"], train.ds[i]["answer"]) for i in range(shots)]
@@ -164,7 +168,7 @@ def evaluate(args):
 
         report = {
             "model": args.model,
-            "revision": args.revision,
+            "revision": None if local else args.revision,
             "shots": shots,
             "num_samples": num_samples,
             "temperature": temperature,
