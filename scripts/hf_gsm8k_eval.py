@@ -42,6 +42,17 @@ def final_answer_lenient(text):
         return None
 
 
+def finite_or_none(pred):
+    return pred if pred is not None and math.isfinite(pred) else None
+
+
+def majority_answer(preds):
+    votes = [p for p in preds if p is not None]
+    if not votes:
+        return None
+    return max(dict.fromkeys(votes), key=votes.count)
+
+
 def pass_at_k(n, c, k):
     return 1 - math.comb(n - c, k) / math.comb(n, k)
 
@@ -141,6 +152,7 @@ def evaluate(args):
             n_correct = n_correct_lenient = 0
             lengths = []
             completions = []
+            preds = []
             for completion in output.outputs:
                 text = completion.text
                 token_ids = completion.token_ids or []
@@ -150,13 +162,17 @@ def evaluate(args):
                 pred_strict = final_answer_strict(text)
                 no_marker += pred_strict is None
                 n_correct += answers_match_strict(pred_strict, ref_strict)
-                n_correct_lenient += answers_match_lenient(final_answer_lenient(text), ref_lenient)
+                pred_lenient = final_answer_lenient(text)
+                n_correct_lenient += answers_match_lenient(pred_lenient, ref_lenient)
+                preds.append(finite_or_none(pred_lenient))
                 completions.append(text)
             records.append({
                 "index": i,
                 "n_correct": n_correct,
                 "n_correct_lenient": n_correct_lenient,
                 "mean_completion_length": mean(lengths),
+                "preds": preds,
+                "majority_correct": answers_match_lenient(majority_answer(preds), ref_lenient),
             })
             if i < 5:
                 samples.append({
@@ -191,6 +207,7 @@ def evaluate(args):
                 r["n_correct_lenient"] / num_samples if k == 1 else pass_at_k(num_samples, r["n_correct_lenient"], k)
                 for r in records
             )
+        report["lenient_majority"] = mean(r["majority_correct"] for r in records)
         stem = f"shots{shots}-n{num_samples}-t{temperature:g}"
         (args.out_dir / f"{stem}.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
         (args.out_dir / f"{stem}-samples.json").write_text(json.dumps(samples, indent=2, allow_nan=False) + "\n", encoding="utf-8")

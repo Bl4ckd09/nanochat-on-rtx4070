@@ -1,9 +1,14 @@
+import json
+import math
+
 import pytest
 
 from scripts.hf_gsm8k_eval import (
     build_prompt,
     final_answer_lenient,
     final_answer_strict,
+    finite_or_none,
+    majority_answer,
     parse_args,
     pass_at_k,
     strip_annotations,
@@ -85,3 +90,22 @@ def test_settings_parsing_accepts_triples(tmp_path):
 def test_settings_parsing_rejects_bad_values(tmp_path, spec):
     with pytest.raises(SystemExit):
         parse_args(["--out-dir", str(tmp_path), "--settings", spec])
+
+
+@pytest.mark.parametrize(("preds", "expected"), [
+    ([1.0, 2.0, 1.0], 1.0),
+    ([2.0, 1.0, 2.0, 1.0], 2.0),
+    ([None, None, 3.0, None], 3.0),
+    ([None, None], None),
+    ([], None),
+])
+def test_majority_answer(preds, expected):
+    assert majority_answer(preds) == expected
+
+
+def test_long_digit_completion_stored_as_none_and_json_safe():
+    pred = final_answer_lenient("9" * 400)
+    assert pred is not None and not math.isfinite(pred)
+    stored = finite_or_none(pred)
+    assert stored is None
+    json.dumps({"preds": [stored]}, allow_nan=False)
