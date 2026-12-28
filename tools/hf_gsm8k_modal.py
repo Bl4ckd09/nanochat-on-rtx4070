@@ -61,7 +61,7 @@ def train_remote(label: str, seed: int, steps: int, tail_filter: float, probe: b
 
 
 @app.function(image=image, gpu="L40S", volumes={"/out": out}, timeout=2700, retries=0)
-def self_data_remote(label: str, max_problems: int, num_samples: int):
+def self_data_remote(label: str, max_problems: int, num_samples: int, model: str = ""):
     out.reload()
     cmd = [
         sys.executable, "-u", "-m", "scripts.hf_self_data",
@@ -69,6 +69,8 @@ def self_data_remote(label: str, max_problems: int, num_samples: int):
     ]
     if max_problems:
         cmd.extend(["--max-problems", str(max_problems)])
+    if model:
+        cmd.extend(["--model", model])
     try:
         subprocess.run(cmd, check=True)
     finally:
@@ -98,5 +100,5 @@ def train(label: str, seed: int = 42, steps: int = 934, tail_filter: float = 0.0
 
 
 @app.local_entrypoint()
-def self_data(label: str, max_problems: int = 0, num_samples: int = 16):
-    self_data_remote.remote(label, max_problems, num_samples)
+def self_data(label: str, max_problems: int = 0, num_samples: int = 16, model: str = ""):
+    self_data_remote.remote(label, max_problems, num_samples, model)
