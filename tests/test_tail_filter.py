@@ -133,3 +133,23 @@ def test_gpt_per_token_loss_backpropagates_through_checkpointed_blocks():
     for param in (model.lm_head.weight, model.transformer.h[-1].mlp.c_proj.weight):
         assert torch.isfinite(param.grad).all()
         assert param.grad.count_nonzero().item() > 0
+
+
+def test_filtered_gradient_with_unequal_rank_counts():
+    from nanochat.tail_filter import normalize_token_gradients, tail_loss_sum
+
+    # The first row on each rank drops out. The remaining rows have 3 and 1 targets.
+    grads = []
+    for size, factor in [(3, 1.), (1, 5.)]:
+        w = torch.tensor(1., requires_grad=True)
+        targets = torch.zeros(2, 3, dtype=torch.long)
+        targets[1, size:] = -1
+        losses = w * torch.tensor([[100.] * 3, [factor] * 3])
+        total, count, keep = tail_loss_sum(losses, targets, torch.zeros(2), .5,
+                                           scores=torch.tensor([-1., 1.]))
+        assert keep.tolist() == [False, True]
+        assert count.item() == size
+        total.backward()
+        assert normalize_token_gradients([w], 4, micro_batches=1, world_size=2)
+        grads.append(w.grad)
+    assert torch.stack(grads).mean().item() == pytest.approx((3 + 5) / 4)

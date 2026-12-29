@@ -10,7 +10,7 @@ from pathlib import Path
 import torch
 import torch.nn.functional as F
 
-from nanochat.tail_filter import per_example_loss, tail_filtered_loss
+from nanochat.tail_filter import normalize_token_gradients, per_example_loss, tail_loss_sum
 from scripts.hf_gsm8k_eval import build_prompt, strip_annotations
 
 
@@ -124,7 +124,7 @@ def _measure_l0(model, encoded, batch_size, pad_id, device, autocast):
 def _optimizer_step(model, optimizer, encoded, index_batches, l0, pad_id, device, autocast, fraction, drops, max_grad_norm):
     optimizer.zero_grad(set_to_none=True)
     n_micro = len(index_batches)
-    total = 0.0
+    totals = torch.zeros(2, device=device)
     seen = 0
     for indices in index_batches:
         x, y, mask = collate([encoded[i] for i in indices], pad_id)
@@ -132,15 +132,17 @@ def _optimizer_step(model, optimizer, encoded, index_batches, l0, pad_id, device
         baseline = l0[torch.tensor(indices, device=device, dtype=torch.long)]
         with autocast:
             token_losses = supervised_token_losses(model, x, y, mask)
-            loss, keep = tail_filtered_loss(token_losses, y, baseline, fraction)
+            loss, tokens, keep = tail_loss_sum(token_losses, y, baseline, fraction)
         (loss / n_micro).backward()
-        total += float(loss.detach())
+        totals += torch.stack((loss.detach(), tokens))
         seen += len(indices)
         if fraction:
             drops[indices] += (~keep).to(dtype=torch.long).cpu()
-    torch.nn.utils.clip_grad_norm_(model.parameters(), max_grad_norm)
-    optimizer.step()
-    return total / n_micro, seen
+    total, count = totals.tolist()
+    if normalize_token_gradients(model.parameters(), count, n_micro):
+        torch.nn.utils.clip_grad_norm_(model.parameters(), max_grad_norm)
+        optimizer.step()
+    return total / max(count, 1), seen
 
 
 def _longest_batches(encoded, batch_size, grad_accum):

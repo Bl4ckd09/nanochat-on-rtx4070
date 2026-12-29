@@ -229,3 +229,41 @@ def test_supervised_token_losses_match_full_logits_and_grads():
         for p_ref, p_got in zip(ref.parameters(), got.parameters()):
             torch.testing.assert_close(p_got.grad, p_ref.grad)
     assert got.lm_head.rows == [n_sup, n_sup, n_sup]
+
+
+@pytest.mark.parametrize("clip", [0.1, 100.0])
+def test_update_independent_of_microbatch_partition(clip):
+    from contextlib import nullcontext
+    from copy import deepcopy
+    from scripts.hf_sft import _optimizer_step
+
+    torch.manual_seed(42)
+    model = TinyLM()
+    rows = [([1, 2, 3, 4], [2, 3, 4]), ([3, 4, 5], [-1, 5]), ([1, 2], [-1])]
+
+    def run(batches):
+        net = deepcopy(model)
+        opt = torch.optim.SGD(net.parameters(), lr=1.)
+        loss, seen = _optimizer_step(net, opt, rows, batches, torch.zeros(3), 0, "cpu",
+                                     nullcontext(), 0., torch.zeros(3), clip)
+        assert seen == 3
+        return loss, list(net.parameters())
+
+    expected, params = run([[0, 1, 2]])
+    for batches in ([[0], [1, 2]], [[0], [1], [2]]):
+        loss, got = run(batches)
+        assert loss == pytest.approx(expected)
+        for a, b in zip(params, got):
+            torch.testing.assert_close(a, b)
+
+
+def test_empty_step_skips_weight_decay():
+    from contextlib import nullcontext
+    from scripts.hf_sft import _optimizer_step
+
+    model = TinyLM()
+    opt = torch.optim.AdamW(model.parameters(), lr=1., weight_decay=.5)
+    loss, seen = _optimizer_step(model, opt, [([1, 2], [-1])], [[0]], torch.zeros(1), 0,
+                                 "cpu", nullcontext(), 0., torch.zeros(1), 1.)
+    assert (loss, seen) == (0., 1)
+    assert not opt.state
