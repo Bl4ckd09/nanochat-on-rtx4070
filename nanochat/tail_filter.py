@@ -31,7 +31,7 @@ def _length_balanced_keep_mask(lt, l0, targets, fraction):
     return keep
 
 
-def tail_filtered_loss(token_losses, targets, l0, fraction, *, generator=None, scores=None, balance_length: bool = False):
+def tail_loss_sum(token_losses, targets, l0, fraction, *, generator=None, scores=None, balance_length: bool = False):
     if scores is not None:
         keep = tail_keep_mask(scores, 0, fraction)
     elif generator is None:
@@ -48,5 +48,25 @@ def tail_filtered_loss(token_losses, targets, l0, fraction, *, generator=None, s
             dropped = torch.randperm(n, generator=generator, device="cpu")[:drop]
             keep[dropped.to(keep.device)] = False
     supervised = (targets != -1) & keep[:, None]
-    loss = token_losses.masked_fill(~supervised, 0).sum() / supervised.sum().clamp_min(1)
+    return token_losses.masked_fill(~supervised, 0).sum(), supervised.sum(), keep
+
+
+def tail_filtered_loss(token_losses, targets, l0, fraction, **options):
+    total, count, keep = tail_loss_sum(token_losses, targets, l0, fraction, **options)
+    loss = total / count.clamp_min(1)
     return loss, keep
+
+
+def normalize_token_gradients(parameters, token_count, micro_batches, world_size=1):
+    """Convert the mean of microbatch sums to a mean over retained tokens.
+
+    The distributed optimizer averages ranks. token_count is the global count.
+    Return False on an empty step so AdamW skips momentum and weight decay too.
+    """
+    if token_count == 0:
+        return False
+    scale = (world_size * micro_batches) / token_count
+    for param in parameters:
+        if param.grad is not None:
+            param.grad.mul_(scale)
+    return True

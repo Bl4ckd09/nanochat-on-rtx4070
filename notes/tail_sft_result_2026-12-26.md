@@ -1,5 +1,10 @@
 # TailSFT on nanochat d24: the filter made GSM8K worse
 
+> These runs predate the change to weight gradients by retained target tokens.
+> The trainer gave each microbatch equal weight even when target counts differed.
+> The scores below describe the original runs. A new training run is needed to
+> measure the effect of the change.
+
 Dropping the 25% most improved examples in each micro-batch lowered GSM8K pass@16 from 22.9% to 19.3%. That is 3.6 points down, with a 95% interval of 2.0 to 5.3 points. All three seeds moved the same way.
 
 Follow-up runs, described below, compared other ways of dropping examples. None of them beat plain SFT. Dropping a random 25% also hurt, by 1.6 points over six seeds, but less than the filter did.
