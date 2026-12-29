@@ -9,7 +9,7 @@ from collections import Counter
 from pathlib import Path
 from statistics import mean
 
-from scripts.hf_gsm8k_eval import build_prompt, final_answer_lenient
+from scripts.hf_gsm8k_eval import STOP_STRINGS, build_prompt, final_answer_lenient
 from tasks.gsm8k import GSM_RE, extract_answer
 
 
@@ -143,7 +143,7 @@ def generate(args):
     llm = LLM(**llm_kw)
     sampling = SamplingParams(
         n=args.num_samples, temperature=args.temperature, max_tokens=args.max_new_tokens,
-        stop=["\n\nQuestion:", "Question:"], seed=args.seed,
+        stop=STOP_STRINGS, seed=args.seed,
     )
 
     raw_rows, generated_tokens = [], 0

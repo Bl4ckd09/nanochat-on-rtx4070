@@ -1,6 +1,10 @@
+import sys
+from types import SimpleNamespace
+
 import pytest
 
-from scripts.hf_grpo import answer_reward, build_dataset_rows, gsm8k_reward, parse_args
+from scripts.hf_grpo import answer_reward, build_dataset_rows, gsm8k_reward, parse_args, train
+from scripts.hf_gsm8k_eval import STOP_STRINGS
 
 
 @pytest.mark.parametrize(("text", "reference", "expected"), [
@@ -41,3 +45,26 @@ def test_parse_args_rejects_invalid_batches(extra, error, capsys):
         parse_args(["--model", "model", "--steps", "1", "--out-dir", "out", *extra])
     assert exc.value.code == 2
     assert error in capsys.readouterr().err
+
+
+def test_train_passes_stop_strings_to_grpo_config(monkeypatch, tmp_path):
+    config = {}
+
+    def fake_trainer(args, **kwargs):
+        config.update(args)
+        raise RuntimeError("config captured")
+
+    fakes = {
+        "torch": SimpleNamespace(float32="float32"),
+        "datasets": SimpleNamespace(Dataset=SimpleNamespace(from_list=list)),
+        "transformers": SimpleNamespace(AutoTokenizer=SimpleNamespace(from_pretrained=lambda *a, **kw: None)),
+        "trl": SimpleNamespace(GRPOConfig=dict, GRPOTrainer=fake_trainer),
+        "tasks.gsm8k": SimpleNamespace(GSM8K=lambda *a: SimpleNamespace(ds=[])),
+    }
+    for name, module in fakes.items():
+        monkeypatch.setitem(sys.modules, name, module)
+
+    args = parse_args(["--model", "model", "--steps", "1", "--out-dir", str(tmp_path)])
+    with pytest.raises(RuntimeError, match="config captured"):
+        train(args)
+    assert config["generation_kwargs"]["stop"] == STOP_STRINGS

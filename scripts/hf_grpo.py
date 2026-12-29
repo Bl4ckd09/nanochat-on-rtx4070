@@ -6,7 +6,7 @@ import math
 import time
 from pathlib import Path
 
-from scripts.hf_gsm8k_eval import build_prompt, final_answer_lenient
+from scripts.hf_gsm8k_eval import STOP_STRINGS, build_prompt, final_answer_lenient
 from scripts.hf_self_data import _marker_key
 from tasks.gsm8k import extract_answer
 
@@ -90,6 +90,7 @@ def train(args):
         num_generations=args.num_generations,
         max_completion_length=args.max_new_tokens,
         temperature=1.0,
+        generation_kwargs={"stop": STOP_STRINGS},
         bf16=True,
         gradient_checkpointing=True,
         max_grad_norm=1.0,
