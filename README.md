@@ -207,6 +207,8 @@ Fourteen recipe branches were run to completion and closed as failures. They are
 
 **Skipping training examples during SFT (d24, December 2026).** [TailSFT](https://arxiv.org/abs/2608.25756) drops the examples that have improved most since training began. With a 25% drop, GSM8K pass@16 fell from 22.9% to 19.3% over three seeds. Dropping a random 25% cost less, 1.6 points over six seeds. Two gentler versions of the filter showed no clear difference from plain SFT. This is one 910M model on one dataset, so it is not a replication of the paper. Full write-up: [`notes/tail_sft_result_2026-12-26.md`](notes/tail_sft_result_2026-12-26.md)
 
+**Training Qwen2.5-1.5B on its own answers, then RL (December 2026).** The model tried each GSM8K training problem 16 times and was fine-tuned on the solutions it got right. RL (GRPO) then rewarded correct final answers. With a majority vote over 16 answers, test accuracy went from 66.5% untouched to 73.1% after fine-tuning and 83.5% after RL. With one answer per problem it went from 59.1% to 64.9% to 73.3%. The trained scores average three seeds, and RL raised all three. Fine-tuning on GSM8K's own solutions instead lowered both scores, to 61.6% and 49.4%. RL without the fine-tuning step was not tried, GSM8K is the only test used, and the fine-tuning runs predate a later fix to gradient weighting. Full write-up: [`notes/qwen_gsm8k_2026-12-27.md`](notes/qwen_gsm8k_2026-12-27.md)
+
 Full decision records: [`notes/project_state_2026-04-04.md`](notes/project_state_2026-04-04.md) · [`report_v3.md`](report_v3.md)
 
 ---
