@@ -28,7 +28,7 @@ from nanochat.tokenizer import get_token_bytes
 from nanochat.checkpoint_manager import save_checkpoint
 from nanochat.loss_eval import evaluate_bpb
 from nanochat.checkpoint_manager import load_model
-from nanochat.tail_filter import per_example_loss, tail_filtered_loss
+from nanochat.tail_filter import normalize_token_gradients, per_example_loss, tail_loss_sum
 from nanochat.lora import apply_lora_to_model, count_lora_params, count_total_params, get_lora_state_dict, merge_lora_weights
 import torch.distributed as dist
 
@@ -804,14 +804,13 @@ while True:
                 # Block checkpointing does not recompute the CE chunks. Their logits can grow peak memory.
                 token_losses = model(x, y, loss_reduction="none")
                 scores = tail_scores[indices] if tail_scores is not None else None
-                loss, keep = tail_filtered_loss(
+                loss, tokens, keep = tail_loss_sum(
                     token_losses, y, baseline, tail_fraction, generator=tail_generator, scores=scores,
                     balance_length=args.tail_mode == "balanced",
                 )
             if tail_fraction:
                 drops.index_add_(0, indices, (~keep).long())
-            tokens = ((y != -1) & keep[:, None]).sum()
-            loss_totals += torch.stack((loss.detach() * tokens, tokens))
+            loss_totals += torch.stack((loss.detach(), tokens))
             if log_tail:
                 margins = per_example_loss(token_losses.detach(), y) - baseline
                 tail_totals += torch.stack((
@@ -848,7 +847,15 @@ while True:
         loss_sum, token_count = loss_totals.tolist()
         final_train_loss = loss_sum / max(token_count, 1)
         train_loss = final_train_loss
-        did_backward = token_count > 0
+        did_backward = normalize_token_gradients(
+            trainable_params, token_count, micro_batches, ddp_world_size,
+        )
+        # Clipping must see the global gradient. Only DistMuonAdamW averages
+        # across ranks itself, and it does so after clipping.
+        if did_backward and ddp and (args.max_grad_norm > 0 or args.lora or args.optimizer != "default"):
+            for param in trainable_params:
+                if param.grad is not None:
+                    dist.all_reduce(param.grad, op=dist.ReduceOp.AVG)
         progress = (step + 1) / step_limit
     elif args.num_iterations > 0:
         progress = min(1.0, (step + 1) / args.num_iterations)  # +1 to avoid LR=0 on step 0

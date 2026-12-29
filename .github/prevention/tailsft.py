@@ -17,31 +17,45 @@ sys.addaudithook(offline)
 mutant = sys.argv[1] == 'mutant'
 
 
-def expression(path, line):
-    node, = [n for n in ast.walk(ast.parse(Path(path).read_text()))
-             if isinstance(n, (ast.Assign, ast.Expr)) and n.lineno == line]
-    return compile(ast.Expression(node.value), path, 'eval')
-
-
 def tailsft(mutant):
+    from contextlib import nullcontext
+    from types import SimpleNamespace
     import torch
-    loss_fn = runpy.run_path('nanochat/tail_filter.py')['tail_filtered_loss']
+
     path = 'scripts/chat_sft.py'
     tree = ast.parse(Path(path).read_text())
-    call, = [node for node in ast.walk(tree) if isinstance(node, ast.Call)
-             and isinstance(node.func, ast.Attribute) and node.func.attr == 'backward'
-             and 'micro_batches' in {n.id for n in ast.walk(node) if isinstance(n, ast.Name)}]
-    backward = compile(ast.Expression(call), path, 'eval')
+    loop, = [node for node in ast.walk(tree) if isinstance(node, ast.For)
+             and isinstance(node.target, ast.Name) and node.target.id == 'micro_step']
+    parent, = [node for node in ast.walk(tree) if isinstance(node, ast.While) and loop in node.body]
+    start = parent.body.index(loop)
+    # Execute the real accumulation loop and normalization, excluding the LR scheduler.
+    step = compile(ast.Module(parent.body[start:start + 2], type_ignores=[]), path, 'exec')
 
-    def gradient(size, steps):
+    def gradient(size):
         w = torch.tensor(1., requires_grad=True)
-        for n, factor in [(size, 1.), (1, 3.)]:
-            loss, _ = loss_fn(w * torch.full((n, 1), factor), torch.zeros(n, 1), torch.zeros(n), 0)
-            eval(backward, dict(loss=loss, micro_batches=steps))
+        batches = [(torch.full((n, 1), factor), torch.zeros(n, 1), torch.arange(n))
+                   for n, factor in [(size, 1.), (1, 3.)]]
+        env = runpy.run_path('nanochat/tail_filter.py')
+        if mutant:
+            # Restore equal microbatch weighting. Both synthetic batches are nonempty.
+            env['normalize_token_gradients'] = lambda *a: True
+            original = env['tail_loss_sum']
+
+            def means(*args, **kwargs):
+                total, count, keep = original(*args, **kwargs)
+                return total / count, count, keep
+
+            env['tail_loss_sum'] = means
+        env.update(args=SimpleNamespace(no_pack=True, tail_mode='margin'), micro_batches=2,
+                   train_loader=iter(batches), l0=torch.zeros(size), autocast_ctx=nullcontext(),
+                   model=lambda x, y, loss_reduction: w * x, tail_scores=None, tail_fraction=0.,
+                   tail_generator=None, loss_totals=torch.zeros(2), log_tail=False,
+                   ddp=False, ddp_world_size=1, trainable_params=[w], step=0, step_limit=1)
+        exec(step, env)
         return w.grad.item()
 
-    return dict(equal_batches=gradient(1, 1 if mutant else 2) == 2.,
-                token_weighted_gradient=math.isclose(gradient(16, 2), 19/17, rel_tol=1e-6))
+    return dict(equal_batches=gradient(1) == 2.,
+                token_weighted_gradient=math.isclose(gradient(16), 19/17, rel_tol=1e-6))
 
 
 result = tailsft(mutant)

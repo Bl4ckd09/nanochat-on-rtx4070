@@ -10,10 +10,8 @@
       "token_weighted_gradient": true
     },
     "advisory": [],
-    "debt": {
-      "token_weighted_gradient": false
-    },
-    "control": "equal_batches",
+    "debt": {},
+    "control": "token_weighted_gradient",
     "rejected": false
   },
   {
