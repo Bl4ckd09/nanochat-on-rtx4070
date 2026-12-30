@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+source "$(dirname -- "${BASH_SOURCE[0]}")/paths.bash"
 
 BASE_MODEL_TAG="${1:-d24_asp48_track}"
 BASE_MODEL_STEP="${2:-820230}"
@@ -18,8 +19,6 @@ SEED="${SEED:-42}"
 EVAL_SEED="${EVAL_SEED:-42}"
 DETERMINISTIC="${DETERMINISTIC:-0}"
 
-REPO_DIR="${HOME}/nanochat-learn/nanochat"
-NOTES_DIR="${HOME}/nanochat-learn/notes"
 TS="$(date +%F_%H%M)"
 RUN_BASE="d24_r32_adamw_curriculum_v1_${TS}"
 MASTER_LOG="${NOTES_DIR}/${RUN_BASE}.log"
@@ -50,9 +49,10 @@ import json
 import math
 import sys
 from pathlib import Path
+import os
 
 output_tag = sys.argv[1]
-root = Path.home() / ".cache" / "nanochat" / "chatsft_checkpoints" / output_tag / "best"
+root = Path(os.environ.get("NANOCHAT_BASE_DIR") or Path.home() / ".cache" / "nanochat") / "chatsft_checkpoints" / output_tag / "best"
 records = []
 if root.exists():
     for meta_path in root.glob("meta_*.json"):
@@ -127,7 +127,7 @@ run_train() {
   fi
 
   set +e
-  "${cmd[@]}" |& tee "${log_file}" | tee -a "${MASTER_LOG}"
+  "${cmd[@]}" 2>&1 | tee "${log_file}" | tee -a "${MASTER_LOG}"
   local rc=${PIPESTATUS[0]}
   set -e
   return ${rc}
@@ -142,7 +142,7 @@ run_quick_then_full_eval() {
 
   set +e
   RUN_PASS1=1 SKIP_PASS1=0 SKIP_PASS8=1 SKIP_MMLU=0 SKIP_SPELLING=1 EVAL_SEED="${EVAL_SEED}" DETERMINISTIC="${DETERMINISTIC}" \
-    "${HOME}/nanochat-learn/scripts/run_chat_eval_confirm_1k.sh" "${model_group}" "${step}" 250 |& tee "${quick_log}" | tee -a "${MASTER_LOG}"
+    "${AUTOMATION_DIR}/run_chat_eval_confirm_1k.sh" "${model_group}" "${step}" 250 2>&1 | tee "${quick_log}" | tee -a "${MASTER_LOG}"
   local quick_rc=${PIPESTATUS[0]}
   set -e
   local quick_summary
@@ -177,7 +177,7 @@ EOF2
 
   set +e
   RUN_PASS1=0 SKIP_PASS1=1 SKIP_PASS8=0 SKIP_MMLU=0 SKIP_SPELLING=0 EVAL_SEED="${EVAL_SEED}" DETERMINISTIC="${DETERMINISTIC}" \
-    "${HOME}/nanochat-learn/scripts/run_chat_eval_confirm_1k.sh" "${model_group}" "${step}" "${FULL_CONFIRM_MAX_PROBLEMS}" |& tee "${full_log}" | tee -a "${MASTER_LOG}"
+    "${AUTOMATION_DIR}/run_chat_eval_confirm_1k.sh" "${model_group}" "${step}" "${FULL_CONFIRM_MAX_PROBLEMS}" 2>&1 | tee "${full_log}" | tee -a "${MASTER_LOG}"
   local full_rc=${PIPESTATUS[0]}
   set -e
   local full_summary

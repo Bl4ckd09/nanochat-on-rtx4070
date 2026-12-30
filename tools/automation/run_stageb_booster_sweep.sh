@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+source "$(dirname -- "${BASH_SOURCE[0]}")/paths.bash"
 
 STAGE_A_TAG="${STAGE_A_TAG:-d24_r32_adamw_curriculum_v1_2026-03-30_0635_stageA}"
 STAGE_A_STEP="${STAGE_A_STEP:-200}"
@@ -14,8 +15,6 @@ SEED="${SEED:-42}"
 EVAL_SEED="${EVAL_SEED:-42}"
 DETERMINISTIC="${DETERMINISTIC:-0}"
 
-REPO_DIR="${HOME}/nanochat-learn/nanochat"
-NOTES_DIR="${HOME}/nanochat-learn/notes"
 TS="$(date +%F_%H%M)"
 RUN_BASE="d24_r32_adamw_stageb_booster_v2_${TS}"
 MASTER_LOG="${NOTES_DIR}/${RUN_BASE}.log"
@@ -162,8 +161,8 @@ run_anchor_gate() {
   RUN_PASS1=1 SKIP_PASS1=0 SKIP_PASS8=1 SKIP_MMLU=0 SKIP_SPELLING=1 \
   EVAL_SEED="${EVAL_SEED}" DETERMINISTIC="${DETERMINISTIC}" \
   EVAL_WANDB_RUN_PREFIX="${RUN_BASE}_anchor_quick" \
-  "${HOME}/nanochat-learn/scripts/run_chat_eval_confirm_1k.sh" "${STAGE_A_MODEL_GROUP}" "${STAGE_A_STEP}" 250 \
-    |& tee "${ANCHOR_LOG}" | tee -a "${MASTER_LOG}"
+  "${AUTOMATION_DIR}/run_chat_eval_confirm_1k.sh" "${STAGE_A_MODEL_GROUP}" "${STAGE_A_STEP}" 250 \
+    2>&1 | tee "${ANCHOR_LOG}" | tee -a "${MASTER_LOG}"
   local rc=${PIPESTATUS[0]}
   set -e
   ANCHOR_SUMMARY="$(extract_summary_path "${ANCHOR_LOG}" || true)"
@@ -209,8 +208,8 @@ run_candidate() {
   WANDB_PROJECT="${WANDB_PROJECT}" \
   WANDB_ENTITY="${WANDB_ENTITY}" \
   EVAL_WANDB_PROJECT="${EVAL_WANDB_PROJECT}" \
-  bash "${REPO_DIR}/tools/automation/run_sft_adamw_control_nextbest.sh" "${STAGE_A_MODEL_GROUP}" "${STAGE_A_STEP}" "${iterations}" \
-    |& tee -a "${MASTER_LOG}"
+  bash "${AUTOMATION_DIR}/run_sft_adamw_control_nextbest.sh" "${STAGE_A_MODEL_GROUP}" "${STAGE_A_STEP}" "${iterations}" \
+    2>&1 | tee -a "${MASTER_LOG}"
   local rc=${PIPESTATUS[0]}
   set -e
 

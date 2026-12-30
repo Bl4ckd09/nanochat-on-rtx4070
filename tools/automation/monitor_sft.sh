@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Monitor SFT training progress - extracts key metrics from the log file
 # Usage:
-#   bash ~/nanochat-learn/scripts/monitor_sft.sh
-#   bash ~/nanochat-learn/scripts/monitor_sft.sh 30
-#   bash ~/nanochat-learn/scripts/monitor_sft.sh /path/to/log.txt 30
+#   bash tools/automation/monitor_sft.sh
+#   bash tools/automation/monitor_sft.sh 30
+#   bash tools/automation/monitor_sft.sh /path/to/log.txt 30
 set -euo pipefail
+source "$(dirname -- "${BASH_SOURCE[0]}")/paths.bash"
 
-DEFAULT_LOG="$(ls -t ~/nanochat-learn/notes/sft-d18_20k_*.txt 2>/dev/null | head -1)"
+DEFAULT_LOG="$(ls -t "$NOTES_DIR"/sft-d18_20k_*.txt 2>/dev/null | head -1 || true)"
 LOG="$DEFAULT_LOG"
 INTERVAL=60
 
@@ -77,7 +78,7 @@ while true; do
     fi
 
     # Check if chain has moved past SFT
-    CHAIN_LOG=~/nanochat-learn/notes/chain_log.txt
+    CHAIN_LOG="$NOTES_DIR/chain_log.txt"
     if grep -q "Step 4: SFT done" "$CHAIN_LOG" 2>/dev/null; then
         echo ""
         echo ">>> SFT COMPLETED! Chain moving to evals <<<"

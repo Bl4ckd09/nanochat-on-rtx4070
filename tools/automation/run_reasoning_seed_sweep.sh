@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+source "$(dirname -- "${BASH_SOURCE[0]}")/paths.bash"
 
 RUN_LABEL="${1:-reasoning_seed_sweep}"
 DATASET_PRESET="${2:-reasoning_focus_v2}"
@@ -20,9 +21,7 @@ PROMOTE_PASS_COUNT_MIN="${PROMOTE_PASS_COUNT_MIN:-2}"
 PROMOTE_GSM8K_MIN="${PROMOTE_GSM8K_MIN:-4.0}"
 PROMOTE_MMLU_MIN="${PROMOTE_MMLU_MIN:-27.0}"
 
-REPO_DIR="${HOME}/nanochat-learn/nanochat"
-NOTES_DIR="${HOME}/nanochat-learn/notes"
-RUN_SCRIPT="${REPO_DIR}/tools/automation/run_sft_adamw_control_nextbest.sh"
+RUN_SCRIPT="${AUTOMATION_DIR}/run_sft_adamw_control_nextbest.sh"
 TS="$(date +%F_%H%M)"
 SWEEP_NAME="${RUN_LABEL}_${TS}"
 MASTER_LOG="${NOTES_DIR}/${SWEEP_NAME}.log"
@@ -171,7 +170,7 @@ for seed in "${seeds[@]}"; do
   WANDB_MODE="${WANDB_MODE:-online}" \
   WANDB_PROJECT="${WANDB_PROJECT:-nanochat-sft}" \
   EVAL_WANDB_PROJECT="${EVAL_WANDB_PROJECT:-nanochat-eval}" \
-  bash "${RUN_SCRIPT}" "${BASE_MODEL_TAG}" "${BASE_MODEL_STEP}" "${NUM_ITERATIONS}" |& tee -a "${MASTER_LOG}"
+  bash "${RUN_SCRIPT}" "${BASE_MODEL_TAG}" "${BASE_MODEL_STEP}" "${NUM_ITERATIONS}" 2>&1 | tee -a "${MASTER_LOG}"
   rc=${PIPESTATUS[0]}
   set -e
 

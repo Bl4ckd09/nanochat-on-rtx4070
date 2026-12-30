@@ -11,15 +11,22 @@ These scripts are **not part of upstream `karpathy/nanochat`**. They are include
 - Chat eval packs and confirmation runs
 - Queue/watch/hourly monitor helpers
 
-## Path assumptions
+## Paths and logs
 
-Most scripts currently assume this local layout:
+Launchers find the checkout from their own location and use its `.venv`.
+Run this from the checkout to print the repository, helper and log directories
+without starting a job.
 
-- repo: `~/nanochat-learn/nanochat`
-- notes/logs: `~/nanochat-learn/notes`
-- helper scripts: `~/nanochat-learn/scripts`
+```bash
+bash tools/automation/chain_post_training.sh --print-paths
+```
 
-If your layout differs, update these path variables inside each script before running.
+New logs go to `dev-ignore/automation/`. To continue a run, set
+`NANOCHAT_NOTES_DIR` to the absolute path of its existing log directory.
+Use `BASELINE_SUMMARY` to point a sweep at a specific historical summary.
+The post-training chain reads checkpoints from `NANOCHAT_BASE_DIR`, which
+defaults to `~/.cache/nanochat`. The standalone `monitor_base.sh` takes a
+log file as its first argument.
 
 ## High-value scripts
 
@@ -66,5 +73,4 @@ If your layout differs, update these path variables inside each script before ru
 ## Notes
 
 - These scripts are intentionally shell-first and ops-focused.
-- Logs are written under the `notes` directory in the expected local layout.
 - For strict reproducibility, keep `WANDB_MODE`, model tags, and selection objective explicit in command invocations.

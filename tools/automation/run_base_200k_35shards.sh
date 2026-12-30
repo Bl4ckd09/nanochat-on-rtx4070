@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
+source "$(dirname -- "${BASH_SOURCE[0]}")/paths.bash"
 
-cd /home/sun0115/nanochat
+cd "$REPO_DIR"
 source .venv/bin/activate
+mkdir -p "$NOTES_DIR"
 
-LOG=/home/sun0115/nanochat-learn/notes/base-d18_200k_35shards_live.txt
+LOG="$NOTES_DIR/base-d18_200k_35shards_live.txt"
 echo "Starting base_train at $(date '+%F %T')" | tee -a "$LOG"
 echo "Log: $LOG" | tee -a "$LOG"
 

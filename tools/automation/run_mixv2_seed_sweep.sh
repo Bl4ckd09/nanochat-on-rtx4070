@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+source "$(dirname -- "${BASH_SOURCE[0]}")/paths.bash"
 
 BASE_MODEL_TAG="${1:-d24_asp48_track}"
 BASE_MODEL_STEP="${2:-820230}"
@@ -14,9 +15,7 @@ FULL_CONFIRM_MAX_PROBLEMS="${FULL_CONFIRM_MAX_PROBLEMS:-1000}"
 DETERMINISTIC="${DETERMINISTIC:-1}"
 EVAL_SEED="${EVAL_SEED:-42}"
 
-REPO_DIR="${HOME}/nanochat-learn/nanochat"
-NOTES_DIR="${HOME}/nanochat-learn/notes"
-RUN_SCRIPT="${REPO_DIR}/tools/automation/run_sft_adamw_control_nextbest.sh"
+RUN_SCRIPT="${AUTOMATION_DIR}/run_sft_adamw_control_nextbest.sh"
 TS="$(date +%F_%H%M)"
 SWEEP_NAME="d24_r32_adamw_partial_fr20_mixv2_seed_sweep_${TS}"
 MASTER_LOG="${NOTES_DIR}/${SWEEP_NAME}.log"
@@ -156,7 +155,7 @@ for seed in "${seeds[@]}"; do
   WANDB_MODE="${WANDB_MODE:-online}" \
   WANDB_PROJECT="${WANDB_PROJECT:-nanochat-sft}" \
   EVAL_WANDB_PROJECT="${EVAL_WANDB_PROJECT:-nanochat-eval}" \
-  bash "${RUN_SCRIPT}" "${BASE_MODEL_TAG}" "${BASE_MODEL_STEP}" "${NUM_ITERATIONS}" |& tee -a "${MASTER_LOG}"
+  bash "${RUN_SCRIPT}" "${BASE_MODEL_TAG}" "${BASE_MODEL_STEP}" "${NUM_ITERATIONS}" 2>&1 | tee -a "${MASTER_LOG}"
   rc=${PIPESTATUS[0]}
   set -e
 

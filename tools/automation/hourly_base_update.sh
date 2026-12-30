@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+source "$(dirname -- "${BASH_SOURCE[0]}")/paths.bash"
 
 if [ $# -lt 1 ]; then
   echo "Usage: $0 <base_train_log_path> [output_log_path] [interval_seconds]"
@@ -7,7 +8,7 @@ if [ $# -lt 1 ]; then
 fi
 
 BASE_LOG="$1"
-OUT_LOG="${2:-$HOME/nanochat-learn/notes/base-hourly-updates.log}"
+OUT_LOG="${2:-${NOTES_DIR}/base-hourly-updates.log}"
 INTERVAL="${3:-3600}"
 
 if [ ! -f "$BASE_LOG" ]; then

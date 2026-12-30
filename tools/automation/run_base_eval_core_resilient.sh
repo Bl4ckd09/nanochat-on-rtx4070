@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
+source "$(dirname -- "${BASH_SOURCE[0]}")/paths.bash"
 
 TAG="${1:?usage: run_base_eval_core_resilient.sh <model_tag> [step] [eval_modes]}"
 STEP="${2:-200000}"
 EVAL_MODES="${3:-core,bpb,sample}"
 
-REPO_DIR="${HOME}/nanochat-learn/nanochat"
-NOTES_DIR="${HOME}/nanochat-learn/notes"
 mkdir -p "${NOTES_DIR}"
 
 # Once fallback is triggered, keep this fixed for comparability across runs.
@@ -27,7 +26,7 @@ run_eval() {
     --step "${STEP}" \
     --eval "${EVAL_MODES}" \
     --device-type cuda \
-    "$@" |& tee "${log_file}"
+    "$@" 2>&1 | tee "${log_file}"
 }
 
 run_fixed_policy() {

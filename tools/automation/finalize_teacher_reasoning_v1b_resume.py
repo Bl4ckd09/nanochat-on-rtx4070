@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 import csv
 import math
+import os
 import re
 import sys
 import time
 from pathlib import Path
 
-notes = Path('/home/sun0115/nanochat-learn/notes')
+notes = Path(os.environ.get("NANOCHAT_NOTES_DIR") or Path(__file__).resolve().parents[2] / "dev-ignore" / "automation")
+if not notes.is_absolute():
+    raise SystemExit("NANOCHAT_NOTES_DIR must be an absolute path")
 results_path = notes / 'teacher_reasoning_v1b_2026-04-02_1621_results.tsv'
 decision_path = notes / 'teacher_reasoning_v1b_2026-04-02_1621_decision.md'
 baseline_summary = notes / 'd24_r32_adamw_partial_fr20_mixv2_2026-03-29_1040_s768_gc_best_s300_confirm_summary_1000_2026-03-29_1200.txt'

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+source "$(dirname -- "${BASH_SOURCE[0]}")/paths.bash"
 
 MODEL_GROUP="${1:?usage: run_chat_eval_confirm_1k.sh <model_group> <step> [max_problems]}"
 STEP="${2:?usage: run_chat_eval_confirm_1k.sh <model_group> <step> [max_problems]}"
@@ -14,8 +15,6 @@ SKIP_MMLU="${SKIP_MMLU:-0}"
 SKIP_SPELLING="${SKIP_SPELLING:-0}"
 OOM_RE='out of memory|cuda out of memory|CUDNN_STATUS_ALLOC_FAILED|CUDA error: out of memory|CUDA driver error: out of memory'
 
-REPO_DIR="${HOME}/nanochat-learn/nanochat"
-NOTES_DIR="${HOME}/nanochat-learn/notes"
 mkdir -p "${NOTES_DIR}"
 
 cd "${REPO_DIR}"
@@ -78,7 +77,7 @@ run_eval_logged() {
   WANDB_MODE="${WANDB_MODE:-online}" \
   WANDB_PROJECT="${EVAL_WANDB_PROJECT}" \
   WANDB_ENTITY="${EVAL_WANDB_ENTITY}" \
-  .venv/bin/python -m scripts.chat_eval "$@" |& tee "${log_file}"
+  .venv/bin/python -m scripts.chat_eval "$@" 2>&1 | tee "${log_file}"
   local rc=${PIPESTATUS[0]}
   set -e
   return "${rc}"

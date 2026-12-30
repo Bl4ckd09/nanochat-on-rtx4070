@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
+source "$(dirname -- "${BASH_SOURCE[0]}")/paths.bash"
 
 WAIT_PID="${1:-0}" # optional supervisor pid (recommended: auto_rerun watcher pid)
 
-REPO_DIR="${HOME}/nanochat-learn/nanochat"
-NOTES_DIR="${HOME}/nanochat-learn/notes"
 mkdir -p "${NOTES_DIR}"
 
 # Candidate checkpoints to compare
@@ -88,7 +87,7 @@ run_confirm_once() {
   local step="$2"
   local max_problems="$3"
   RUN_PASS1="${RUN_PASS1}" WANDB_MODE="${WANDB_MODE:-online}" \
-    "${HOME}/nanochat-learn/scripts/run_chat_eval_confirm_1k.sh" "${group}" "${step}" "${max_problems}"
+    "${AUTOMATION_DIR}/run_chat_eval_confirm_1k.sh" "${group}" "${step}" "${max_problems}"
 }
 
 run_confirm_if_needed() {
@@ -144,12 +143,12 @@ run_gap_evals_once() {
   WANDB_MODE="${WANDB_MODE:-online}" .venv/bin/python -m scripts.chat_eval \
     -i sft -g "${group}" -s "${step}" -a "ARC-Easy|ARC-Challenge" \
     -x "${arc_max}" -b 16 --device-type cuda \
-    |& tee "${arc_log}"
+    2>&1 | tee "${arc_log}"
   echo "[gaps] HumanEval (n=${he_n}, m=${he_m}, k=${he_k}) -> ${he_log}"
   WANDB_MODE="${WANDB_MODE:-online}" .venv/bin/python -m scripts.chat_eval \
     -i sft -g "${group}" -s "${step}" -a HumanEval \
     -t 0.8 -n "${he_n}" -m "${he_m}" -k "${he_k}" --device-type cuda \
-    |& tee "${he_log}"
+    2>&1 | tee "${he_log}"
 }
 
 run_gap_evals() {
@@ -299,22 +298,22 @@ QSPELL_LOG="${NOTES_DIR}/${SAFE_SEL}_s${SELECTED_STEP}_quick_spellingbee_${VALID
 WANDB_MODE="${WANDB_MODE:-online}" .venv/bin/python -m scripts.chat_eval \
   -i sft -g "${SELECTED_GROUP}" -s "${SELECTED_STEP}" -a GSM8K \
   -t 0.7 -n 8 -m 1024 -k 50 -x 300 --device-type cuda \
-  |& tee "${QPASS8_LOG}"
+  2>&1 | tee "${QPASS8_LOG}"
 
 WANDB_MODE="${WANDB_MODE:-online}" .venv/bin/python -m scripts.chat_eval \
   -i sft -g "${SELECTED_GROUP}" -s "${SELECTED_STEP}" -a MMLU \
   -x 200 --device-type cuda \
-  |& tee "${QMMLU_LOG}"
+  2>&1 | tee "${QMMLU_LOG}"
 
 WANDB_MODE="${WANDB_MODE:-online}" .venv/bin/python -m scripts.chat_eval \
   -i sft -g "${SELECTED_GROUP}" -s "${SELECTED_STEP}" -a SpellingBee \
   -x 200 --device-type cuda \
-  |& tee "${QSPELL_LOG}"
+  2>&1 | tee "${QSPELL_LOG}"
 
 if [[ "${RUN_FULL_FINAL}" == "1" ]]; then
   echo "[stage] full final eval (one pass, no reselection)"
   RUN_PASS1="${RUN_PASS1}" WANDB_MODE="${WANDB_MODE:-online}" \
-    "${HOME}/nanochat-learn/scripts/run_chat_eval_confirm_1k.sh" "${SELECTED_GROUP}" "${SELECTED_STEP}" 1000
+    "${AUTOMATION_DIR}/run_chat_eval_confirm_1k.sh" "${SELECTED_GROUP}" "${SELECTED_STEP}" 1000
 
   FINAL_TS="$(date +%F_%H%M)"
   FARC_LOG="${NOTES_DIR}/${SAFE_SEL}_s${SELECTED_STEP}_final_arc1k_${FINAL_TS}.log"
@@ -322,11 +321,11 @@ if [[ "${RUN_FULL_FINAL}" == "1" ]]; then
   WANDB_MODE="${WANDB_MODE:-online}" .venv/bin/python -m scripts.chat_eval \
     -i sft -g "${SELECTED_GROUP}" -s "${SELECTED_STEP}" -a "ARC-Easy|ARC-Challenge" \
     -x 1000 -b 16 --device-type cuda \
-    |& tee "${FARC_LOG}"
+    2>&1 | tee "${FARC_LOG}"
   WANDB_MODE="${WANDB_MODE:-online}" .venv/bin/python -m scripts.chat_eval \
     -i sft -g "${SELECTED_GROUP}" -s "${SELECTED_STEP}" -a HumanEval \
     -t 0.8 -n 10 -m 512 -k 50 --device-type cuda \
-    |& tee "${FHE_LOG}"
+    2>&1 | tee "${FHE_LOG}"
 fi
 
 echo "[done] post-base pipeline complete"

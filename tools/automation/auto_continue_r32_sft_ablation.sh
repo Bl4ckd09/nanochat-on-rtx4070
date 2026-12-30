@@ -1,13 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
+source "$(dirname -- "${BASH_SOURCE[0]}")/paths.bash"
 
 CURRENT_RUN_BASE="${1:?usage: auto_continue_r32_sft_ablation.sh <current_run_base> [base_model_tag] [base_model_step]}"
 BASE_MODEL_TAG="${2:-d24_asp48_track}"
 BASE_MODEL_STEP="${3:-820230}"
 
-REPO_DIR="${HOME}/nanochat-learn/nanochat"
-RUNTIME_SCRIPTS_DIR="${HOME}/nanochat-learn/scripts"
-NOTES_DIR="${HOME}/nanochat-learn/notes"
 mkdir -p "${NOTES_DIR}"
 
 REFERENCE_SCORE="${REFERENCE_SCORE:-22.0000}"
@@ -108,8 +106,8 @@ launch_followup_and_wait() {
     RUN_PASS1="${RUN_PASS1:-0}" \
     LORA_LR="${FOLLOWUP_LR}" \
     RUN_BASE_PREFIX="${FOLLOWUP_PREFIX}" \
-    "${RUNTIME_SCRIPTS_DIR}/run_sft_lora_nextbest.sh" "${BASE_MODEL_TAG}" "${BASE_MODEL_STEP}" "${FOLLOWUP_NUM_ITERATIONS}"
-  ) |& tee -a "${LOG_FILE}"
+    "${AUTOMATION_DIR}/run_sft_lora_nextbest.sh" "${BASE_MODEL_TAG}" "${BASE_MODEL_STEP}" "${FOLLOWUP_NUM_ITERATIONS}"
+  ) 2>&1 | tee -a "${LOG_FILE}"
 
   summary="$(ls -1t "${NOTES_DIR}/${FOLLOWUP_PREFIX}"_*_confirm_summary_1000_*.txt 2>/dev/null | head -n 1 || true)"
   if [[ -n "${summary}" ]] && [[ "$(stat -c '%Y' "${summary}")" -ge "${launch_mark}" ]] && rg -q '^\[done\] confirmation eval complete' "${summary}"; then

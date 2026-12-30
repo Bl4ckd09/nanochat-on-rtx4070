@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+source "$(dirname -- "${BASH_SOURCE[0]}")/paths.bash"
 
 BASE_MODEL_TAG="${1:-d24_asp48_track}"
 BASE_MODEL_STEP="${2:-820230}"
@@ -27,8 +28,6 @@ SEED="${SEED:-42}"
 EVAL_SEED="${EVAL_SEED:-42}"
 DETERMINISTIC="${DETERMINISTIC:-0}"
 
-REPO_DIR="${HOME}/nanochat-learn/nanochat"
-NOTES_DIR="${HOME}/nanochat-learn/notes"
 
 mkdir -p "${NOTES_DIR}"
 cd "${REPO_DIR}"
@@ -109,9 +108,10 @@ import json
 import math
 import sys
 from pathlib import Path
+import os
 
 output_tag = sys.argv[1]
-root = Path.home() / ".cache" / "nanochat" / "chatsft_checkpoints" / output_tag
+root = Path(os.environ.get("NANOCHAT_BASE_DIR") or Path.home() / ".cache" / "nanochat") / "chatsft_checkpoints" / output_tag
 
 def best_record(path):
     records = []
@@ -161,9 +161,10 @@ import json
 import math
 import sys
 from pathlib import Path
+import os
 
 output_tag = sys.argv[1]
-best_dir = Path.home() / ".cache" / "nanochat" / "chatsft_checkpoints" / output_tag / "best"
+best_dir = Path(os.environ.get("NANOCHAT_BASE_DIR") or Path.home() / ".cache" / "nanochat") / "chatsft_checkpoints" / output_tag / "best"
 records = []
 if best_dir.exists():
     for meta_path in best_dir.glob("meta_*.json"):
@@ -277,8 +278,8 @@ run_confirm_eval() {
   SKIP_PASS8="${skip_pass8}" \
   SKIP_MMLU="${skip_mmlu}" \
   SKIP_SPELLING="${skip_spelling}" \
-  "${HOME}/nanochat-learn/scripts/run_chat_eval_confirm_1k.sh" "${model_group}" "${best_step}" "${max_problems}" \
-    |& tee "${eval_log}" | tee -a "${MASTER_LOG}"
+  "${AUTOMATION_DIR}/run_chat_eval_confirm_1k.sh" "${model_group}" "${best_step}" "${max_problems}" \
+    2>&1 | tee "${eval_log}" | tee -a "${MASTER_LOG}"
   local rc=${PIPESTATUS[0]}
   set -e
 
@@ -344,7 +345,7 @@ run_attempt() {
   fi
 
   set +e
-  "${cmd[@]}" |& tee "${log_file}" | tee -a "${MASTER_LOG}"
+  "${cmd[@]}" 2>&1 | tee "${log_file}" | tee -a "${MASTER_LOG}"
   local rc=${PIPESTATUS[0]}
   set -e
 
