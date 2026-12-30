@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+source "$(dirname -- "${BASH_SOURCE[0]}")/paths.bash"
 
 WAIT_PID="${1:?usage: auto_rerun_baseeval_on_fail.sh <wait_pid> <base_log> <model_tag> <step> [eval_modes]}"
 BASE_LOG="${2:?usage: auto_rerun_baseeval_on_fail.sh <wait_pid> <base_log> <model_tag> <step> [eval_modes]}"
@@ -7,7 +8,6 @@ MODEL_TAG="${3:?usage: auto_rerun_baseeval_on_fail.sh <wait_pid> <base_log> <mod
 STEP="${4:?usage: auto_rerun_baseeval_on_fail.sh <wait_pid> <base_log> <model_tag> <step> [eval_modes]}"
 EVAL_MODES="${5:-core,bpb,sample}"
 
-NOTES_DIR="${HOME}/nanochat-learn/notes"
 mkdir -p "${NOTES_DIR}"
 
 TS="$(date +%F_%H%M)"
@@ -35,8 +35,8 @@ else
   echo "[watch] base eval ended without success marker. Triggering resilient rerun."
 fi
 
-cd "${HOME}/nanochat-learn/nanochat"
+cd "${REPO_DIR}"
 source .venv/bin/activate
-"${HOME}/nanochat-learn/scripts/run_base_eval_core_resilient.sh" "${MODEL_TAG}" "${STEP}" "${EVAL_MODES}"
+"${AUTOMATION_DIR}/run_base_eval_core_resilient.sh" "${MODEL_TAG}" "${STEP}" "${EVAL_MODES}"
 
 echo "[watch] resilient rerun completed."

@@ -23,9 +23,7 @@
       "pipeline_failure_propagates": true,
       "no_fixed_checkout": true
     },
-    "advisory": [
-      "no_fixed_checkout"
-    ],
+    "advisory": [],
     "debt": {},
     "control": "pipeline_failure_propagates",
     "rejected": false

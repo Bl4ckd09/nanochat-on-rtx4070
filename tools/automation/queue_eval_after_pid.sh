@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
+source "$(dirname -- "${BASH_SOURCE[0]}")/paths.bash"
 
 WAIT_PID="${1:?usage: queue_eval_after_pid.sh <wait_pid> <model_group> <step> [max_problems]}"
 MODEL_GROUP="${2:?usage: queue_eval_after_pid.sh <wait_pid> <model_group> <step> [max_problems]}"
 STEP="${3:?usage: queue_eval_after_pid.sh <wait_pid> <model_group> <step> [max_problems]}"
 MAX_PROBLEMS="${4:-1000}"
 
-NOTES_DIR="${HOME}/nanochat-learn/notes"
 mkdir -p "${NOTES_DIR}"
 TS="$(date +%F_%H%M)"
 SAFE_GROUP="${MODEL_GROUP//\//_}"
@@ -20,7 +20,7 @@ done
 
 date > "${START_MARK}"
 echo "[queue] starting confirmation eval: ${MODEL_GROUP} step=${STEP} max=${MAX_PROBLEMS}"
-"${HOME}/nanochat-learn/scripts/run_chat_eval_confirm_1k.sh" "${MODEL_GROUP}" "${STEP}" "${MAX_PROBLEMS}"
+"${AUTOMATION_DIR}/run_chat_eval_confirm_1k.sh" "${MODEL_GROUP}" "${STEP}" "${MAX_PROBLEMS}"
 date > "${DONE_MARK}"
 echo "[queue] done"
 echo "[queue] start_mark=${START_MARK}"

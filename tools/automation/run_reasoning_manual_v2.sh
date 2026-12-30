@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+source "$(dirname -- "${BASH_SOURCE[0]}")/paths.bash"
 
-REPO_DIR="${HOME}/nanochat-learn/nanochat"
-NOTES_DIR="${HOME}/nanochat-learn/notes"
 MANUAL_REASONING_JSONL="${MANUAL_REASONING_JSONL:-${REPO_DIR}/data/manual_reasoning_chat_v2.jsonl}"
 MIN_MANUAL_ROWS="${MIN_MANUAL_ROWS:-200}"
 CHECK_ONLY="${CHECK_ONLY:-0}"
@@ -69,11 +68,11 @@ PROMOTE_MMLU_MIN="${PROMOTE_MMLU_MIN:-27.40}" \
 DETERMINISTIC="${DETERMINISTIC:-1}" \
 INIT_LR_FRAC="${INIT_LR_FRAC:-0.05}" \
 DATASET_PRESET="reasoning_manual_v2" \
-BASELINE_SUMMARY="${BASELINE_SUMMARY:-${HOME}/nanochat-learn/notes/d24_r32_adamw_partial_fr20_mixv2_2026-03-29_1040_s768_gc_best_s300_confirm_summary_1000_2026-03-29_1200.txt}" \
+BASELINE_SUMMARY="${BASELINE_SUMMARY:-${NOTES_DIR}/d24_r32_adamw_partial_fr20_mixv2_2026-03-29_1040_s768_gc_best_s300_confirm_summary_1000_2026-03-29_1200.txt}" \
 WANDB_MODE="${WANDB_MODE:-online}" \
 WANDB_PROJECT="${WANDB_PROJECT:-nanochat-sft}" \
 EVAL_WANDB_PROJECT="${EVAL_WANDB_PROJECT:-nanochat-eval}" \
-bash "${REPO_DIR}/tools/automation/run_reasoning_seed_sweep.sh" \
+bash "${AUTOMATION_DIR}/run_reasoning_seed_sweep.sh" \
   "reasoning_manual_v2" \
   "reasoning_manual_v2" \
   "${BASE_MODEL_TAG:-d24_asp48_track}" \

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+source "$(dirname -- "${BASH_SOURCE[0]}")/paths.bash"
 
 if [[ $# -lt 2 ]]; then
   echo "usage: $0 <run_name> <chain_log>"
@@ -8,7 +9,6 @@ fi
 
 RUN_NAME="$1"
 CHAIN_LOG="$2"
-NOTES_DIR="${HOME}/nanochat-learn/notes"
 BASELINE_SUMMARY="${BASELINE_SUMMARY:-${NOTES_DIR}/d24_r32_adamw_partial_fr20_mixv1_2026-03-29_0518_s1024_gc_best_s300_confirm_summary_1000_2026-03-29_0607.txt}"
 DECISION_FILE="${NOTES_DIR}/${RUN_NAME}_decision.md"
 

@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
+source "$(dirname -- "${BASH_SOURCE[0]}")/paths.bash"
 
 BASE_MODEL_TAG="${1:-d24_asp48_track}"
 BASE_MODEL_STEP="${2:-820230}"
 NUM_ITERATIONS="${3:-300}"
-REPO_DIR="${HOME}/nanochat-learn/nanochat"
-NOTES_DIR="${HOME}/nanochat-learn/notes"
-RUN_SCRIPT="${REPO_DIR}/tools/automation/run_sft_adamw_control_nextbest.sh"
-SWEEP_SCRIPT="${REPO_DIR}/tools/automation/run_reasoning_seed_sweep.sh"
+RUN_SCRIPT="${AUTOMATION_DIR}/run_sft_adamw_control_nextbest.sh"
+SWEEP_SCRIPT="${AUTOMATION_DIR}/run_reasoning_seed_sweep.sh"
 BASELINE_SUMMARY_DEFAULT="${NOTES_DIR}/d24_r32_adamw_partial_fr20_mixv2_2026-03-29_1040_s768_gc_best_s300_confirm_summary_1000_2026-03-29_1200.txt"
 TS="$(date +%F_%H%M)"
 AUTO_NAME="reasoning_branch_auto_${TS}"
@@ -76,7 +75,7 @@ run_direct() {
   WANDB_MODE=online \
   WANDB_PROJECT=nanochat-sft \
   EVAL_WANDB_PROJECT=nanochat-eval \
-  bash "${RUN_SCRIPT}" "${BASE_MODEL_TAG}" "${BASE_MODEL_STEP}" "${NUM_ITERATIONS}" |& tee -a "${AUTO_LOG}"
+  bash "${RUN_SCRIPT}" "${BASE_MODEL_TAG}" "${BASE_MODEL_STEP}" "${NUM_ITERATIONS}" 2>&1 | tee -a "${AUTO_LOG}"
   local rc=${PIPESTATUS[0]}
   set -e
   local chain_log
@@ -125,7 +124,7 @@ run_replication_sweep() {
   WANDB_MODE=online \
   WANDB_PROJECT=nanochat-sft \
   EVAL_WANDB_PROJECT=nanochat-eval \
-  bash "${SWEEP_SCRIPT}" "${label}" "${preset}" "${BASE_MODEL_TAG}" "${BASE_MODEL_STEP}" "${NUM_ITERATIONS}" |& tee -a "${AUTO_LOG}"
+  bash "${SWEEP_SCRIPT}" "${label}" "${preset}" "${BASE_MODEL_TAG}" "${BASE_MODEL_STEP}" "${NUM_ITERATIONS}" 2>&1 | tee -a "${AUTO_LOG}"
   local rc=${PIPESTATUS[0]}
   local latest_decision
   latest_decision="$(ls -1t "${NOTES_DIR}/${label}"_*_decision.md 2>/dev/null | head -n 1 || true)"

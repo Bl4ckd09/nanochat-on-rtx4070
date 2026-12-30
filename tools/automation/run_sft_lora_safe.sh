@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
+source "$(dirname -- "${BASH_SOURCE[0]}")/paths.bash"
 
 BASE_MODEL_TAG="${1:-d18_clean200k_safe_2026-02-13_1226}"
 BASE_MODEL_STEP="${2:-200000}"
-REPO_DIR="${HOME}/nanochat-learn/nanochat"
-NOTES_DIR="${HOME}/nanochat-learn/notes"
 
 mkdir -p "${NOTES_DIR}"
 cd "${REPO_DIR}"
@@ -62,7 +61,7 @@ run_sft_lora() {
     --eval-every 25 --eval-tokens 524288 \
     --max-grad-norm 1.0 \
     --keep-best-k 10 --no-save-optimizer \
-    |& tee "${log_file}" | tee -a "${MASTER_LOG}"
+    2>&1 | tee "${log_file}" | tee -a "${MASTER_LOG}"
 }
 
 if run_sft_lora 2048 8192 "${OUT_BASE}" "${RUN_BASE}" "${LOG_2048}"; then

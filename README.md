@@ -229,25 +229,25 @@ Full decision records: [`notes/project_state_2026-04-04.md`](notes/project_state
 ```bash
 git clone https://github.com/Bl4ckd09/nanochat-on-rtx4070
 cd nanochat-on-rtx4070
-uv sync && source .venv/bin/activate
-export WANDB_ENTITY=<your-entity>
+uv sync --locked --extra gpu && source .venv/bin/activate
+export WANDB_ENTITY="your-entity"
 ```
 
-Base continuation on a 12 GB card:
+To continue a base run on a 12 GB card, set `BASE_STEP` to an existing checkpoint number for `d24_asp48_track`.
 
 ```bash
-python -m scripts.base_train \
+python -m scripts.base_train_gc \
   --depth=24 --aspect-ratio=48 --max-seq-len=2048 \
   --device-batch-size=4 --total-batch-size=16384 \
-  --grad-checkpointing=1 \
+  --gradient-checkpoint --model-tag=d24_asp48_track --resume-from-step="${BASE_STEP:?set BASE_STEP}" \
   --run="d24_asp48_track"
 ```
 
-Partial fine-tune with the champion recipe:
+For a partial fine-tune, run the first command. Set `MODEL_GROUP` and `STEP` to the output group and checkpoint number before running the evaluation.
 
 ```bash
 bash tools/automation/run_sft_adamw_control_nextbest.sh   # partial FT, freeze_layers=20
-bash tools/automation/run_chat_eval_confirm_1k.sh <run_tag>  # 1000-problem confirm pack
+bash tools/automation/run_chat_eval_confirm_1k.sh "${MODEL_GROUP:?set MODEL_GROUP}" "${STEP:?set STEP}" 1000
 ```
 
 Regenerate every chart in this README:

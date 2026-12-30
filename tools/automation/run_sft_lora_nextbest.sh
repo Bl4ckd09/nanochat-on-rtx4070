@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+source "$(dirname -- "${BASH_SOURCE[0]}")/paths.bash"
 
 BASE_MODEL_TAG="${1:-d24_asp48_track}"
 BASE_MODEL_STEP="${2:-820230}"
@@ -12,8 +13,6 @@ RUN_BASE_PREFIX="${RUN_BASE_PREFIX:-d24_r32_lora_maxoom}"
 EVAL_EVERY="${EVAL_EVERY:-50}"
 KEEP_BEST_K="${KEEP_BEST_K:-5}"
 
-REPO_DIR="${HOME}/nanochat-learn/nanochat"
-NOTES_DIR="${HOME}/nanochat-learn/notes"
 
 mkdir -p "${NOTES_DIR}"
 cd "${REPO_DIR}"
@@ -68,9 +67,10 @@ import json
 import math
 import sys
 from pathlib import Path
+import os
 
 output_tag = sys.argv[1]
-root = Path.home() / ".cache" / "nanochat" / "chatsft_checkpoints" / output_tag
+root = Path(os.environ.get("NANOCHAT_BASE_DIR") or Path.home() / ".cache" / "nanochat") / "chatsft_checkpoints" / output_tag
 
 def best_record(path):
     records = []
@@ -143,8 +143,8 @@ run_confirm_eval() {
   EVAL_WANDB_RUN_PREFIX="${run_name}_confirm_s${best_step}" \
   CAT_BATCH_SIZE="${CAT_BATCH_SIZE}" \
   RUN_PASS1="${RUN_PASS1}" \
-  "${HOME}/nanochat-learn/scripts/run_chat_eval_confirm_1k.sh" "${model_group}" "${best_step}" "${EVAL_MAX_PROBLEMS}" \
-    |& tee "${eval_log}" | tee -a "${MASTER_LOG}"
+  "${AUTOMATION_DIR}/run_chat_eval_confirm_1k.sh" "${model_group}" "${best_step}" "${EVAL_MAX_PROBLEMS}" \
+    2>&1 | tee "${eval_log}" | tee -a "${MASTER_LOG}"
   local rc=${PIPESTATUS[0]}
   set -e
 
@@ -198,7 +198,7 @@ run_attempt() {
   fi
 
   set +e
-  "${cmd[@]}" |& tee "${log_file}" | tee -a "${MASTER_LOG}"
+  "${cmd[@]}" 2>&1 | tee "${log_file}" | tee -a "${MASTER_LOG}"
   local rc=${PIPESTATUS[0]}
   set -e
 

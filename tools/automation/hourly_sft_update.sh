@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
+source "$(dirname -- "${BASH_SOURCE[0]}")/paths.bash"
 
-LOG_GLOB="${1:-$HOME/nanochat-learn/notes/sft_d18_clean200k_sftmax_*_chain.log}"
-OUT_LOG="${2:-$HOME/nanochat-learn/notes/sft-hourly-updates.log}"
+LOG_GLOB="${1:-${NOTES_DIR}/sft_d18_clean200k_sftmax_*_chain.log}"
+OUT_LOG="${2:-${NOTES_DIR}/sft-hourly-updates.log}"
 INTERVAL="${3:-3600}"
 
 mkdir -p "$(dirname "$OUT_LOG")"
@@ -12,7 +13,7 @@ echo "log_glob=$LOG_GLOB interval=${INTERVAL}s" >> "$OUT_LOG"
 
 while true; do
   ts="$(date '+%F %T')"
-  latest_log="$(ls -1t $LOG_GLOB 2>/dev/null | head -1 || true)"
+  latest_log="$(IFS=; ls -1t $LOG_GLOB 2>/dev/null | head -1 || true)"
 
   if [ -z "${latest_log}" ] || [ ! -f "${latest_log}" ]; then
     {

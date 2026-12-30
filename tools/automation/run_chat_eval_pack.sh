@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
+source "$(dirname -- "${BASH_SOURCE[0]}")/paths.bash"
 
 MODEL_GROUP="${1:?usage: run_chat_eval_pack.sh <model_group> <step>}"
 STEP="${2:?usage: run_chat_eval_pack.sh <model_group> <step>}"
 
-REPO_DIR="${HOME}/nanochat-learn/nanochat"
-NOTES_DIR="${HOME}/nanochat-learn/notes"
 mkdir -p "${NOTES_DIR}"
 
 cd "${REPO_DIR}"
@@ -25,17 +24,17 @@ WANDB_MODE="${WANDB_MODE:-online}" .venv/bin/python -m scripts.chat_eval \
   -i sft -g "${MODEL_GROUP}" -s "${STEP}" -a GSM8K \
   -t 0 -n 1 -m 1024 -k 50 \
   -x 300 --device-type cuda \
-  |& tee "${LOG_PASS1}"
+  2>&1 | tee "${LOG_PASS1}"
 
 WANDB_MODE="${WANDB_MODE:-online}" .venv/bin/python -m scripts.chat_eval \
   -i sft -g "${MODEL_GROUP}" -s "${STEP}" -a GSM8K \
   -t 0.7 -n 8 -m 1024 -k 50 \
   -x 300 --device-type cuda \
-  |& tee "${LOG_PASS8}"
+  2>&1 | tee "${LOG_PASS8}"
 
 WANDB_MODE="${WANDB_MODE:-online}" .venv/bin/python -m scripts.chat_eval \
   -i sft -g "${MODEL_GROUP}" -s "${STEP}" -a "MMLU|SpellingBee" \
   -x 200 --device-type cuda \
-  |& tee "${LOG_BENCH}"
+  2>&1 | tee "${LOG_BENCH}"
 
 echo "[done] eval pack complete"

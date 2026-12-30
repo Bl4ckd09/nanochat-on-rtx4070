@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+source "$(dirname -- "${BASH_SOURCE[0]}")/paths.bash"
 
 BASE_MODEL_TAG="${1:-d18_clean200k_safe_2026-02-13_1226}"
 BASE_MODEL_STEP="${2:-200000}"
@@ -7,12 +8,13 @@ MAX_SEQ_LEN="${3:-1024}"
 TOTAL_BATCH_SIZE="${4:-8192}"
 NUM_ITERATIONS="${5:-1000}"
 
-cd "${HOME}/nanochat-learn/nanochat"
+cd "${REPO_DIR}"
 source .venv/bin/activate
+mkdir -p "$NOTES_DIR"
 
 TS="$(date +%F_%H%M)"
 RUN="d18_clean200k_lora_prod_${TS}_s${MAX_SEQ_LEN}"
-LOG="${HOME}/nanochat-learn/notes/sft_${RUN}.log"
+LOG="${NOTES_DIR}/sft_${RUN}.log"
 
 echo "RUN=${RUN}"
 echo "LOG=${LOG}"
@@ -34,4 +36,4 @@ python -u -m scripts.chat_sft \
   --eval-every 50 --eval-tokens 524288 \
   --max-grad-norm 1.0 \
   --keep-best-k 5 --no-save-optimizer \
-  |& tee "${LOG}"
+  2>&1 | tee "${LOG}"

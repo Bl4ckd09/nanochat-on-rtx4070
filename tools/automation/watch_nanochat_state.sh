@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
+source "$(dirname -- "${BASH_SOURCE[0]}")/paths.bash"
 
-OUT_LOG="${1:-${HOME}/nanochat-learn/notes/nanochat_state_watch.log}"
+OUT_LOG="${1:-${NOTES_DIR}/nanochat_state_watch.log}"
 INTERVAL_SEC="${2:-60}"
-NOTES_DIR="${HOME}/nanochat-learn/notes"
 PROC_PATTERN='[s]cripts\.chat_(sft|eval)|run_curriculum_v1|run_sft_adamw_control_nextbest|run_mixv2_seed_sweep|run_reasoning_seed_sweep|auto_iterate_reasoning_branch|run_base_.*|auto_decide_reasoning_focus_v2|run_stageb_booster_sweep'
 
 mkdir -p "$(dirname "${OUT_LOG}")"

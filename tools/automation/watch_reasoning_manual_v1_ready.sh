@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+source "$(dirname -- "${BASH_SOURCE[0]}")/paths.bash"
 
-REPO_DIR="${HOME}/nanochat-learn/nanochat"
-NOTES_DIR="${HOME}/nanochat-learn/notes"
 MANUAL_REASONING_JSONL="${MANUAL_REASONING_JSONL:-${REPO_DIR}/data/manual_reasoning_chat_v1.jsonl}"
 MIN_MANUAL_ROWS="${MIN_MANUAL_ROWS:-100}"
 POLL_SECONDS="${POLL_SECONDS:-300}"
@@ -10,7 +9,7 @@ TS="$(date +%F_%H%M)"
 CHAIN_NAME="reasoning_manual_v1_ready_${TS}"
 MASTER_LOG="${NOTES_DIR}/${CHAIN_NAME}.log"
 DECISION_MD="${NOTES_DIR}/${CHAIN_NAME}_decision.md"
-RUNNER="${REPO_DIR}/tools/automation/run_reasoning_manual_v1.sh"
+RUNNER="${AUTOMATION_DIR}/run_reasoning_manual_v1.sh"
 
 mkdir -p "${NOTES_DIR}"
 cd "${REPO_DIR}"
@@ -74,7 +73,7 @@ done
 log "[launch] curated dataset ready; launching reasoning_manual_v1"
 
 set +e
-bash "${RUNNER}" |& tee -a "${MASTER_LOG}"
+bash "${RUNNER}" 2>&1 | tee -a "${MASTER_LOG}"
 rc=${PIPESTATUS[0]}
 set -e
 
