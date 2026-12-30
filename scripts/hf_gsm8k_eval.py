@@ -13,6 +13,7 @@ from tasks.gsm8k import extract_answer
 ANNOTATION_RE = re.compile(r"<<[^>]*>>")
 NUMBER_RE = re.compile(r"-?\$?-?[0-9][0-9,]*(?:\.[0-9]+)?\.?")
 ZERO_SHOT = 'Solve the problem step by step. End with the final answer on its own line as "#### <number>".\n\n'
+STOP_STRINGS = ["\n\nQuestion:", "Question:"]
 PASS_KS = (1, 2, 4, 8, 16)
 
 
@@ -138,7 +139,7 @@ def evaluate(args):
         prompts = [build_prompt(row["question"], shot_rows) for row in rows]
         sampling = SamplingParams(
             n=num_samples, temperature=temperature, max_tokens=args.max_new_tokens,
-            stop=["\n\nQuestion:", "Question:"], seed=args.seed,
+            stop=STOP_STRINGS, seed=args.seed,
         )
         started = time.perf_counter()
         outputs = llm.generate(prompts, sampling)
